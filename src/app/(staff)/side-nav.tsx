@@ -1,0 +1,41 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { BarChart3, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, Users, UsersRound } from 'lucide-react';
+
+const LINKS = [
+  { group: '', href: '/caseload', label: 'Dashboard', icon: LayoutDashboard, manager: false },
+  { group: '', href: '/people', label: 'People', icon: Users, manager: false },
+  { group: '', href: '/people/new', label: 'Add a person', icon: UserPlus, manager: false },
+  { group: 'Program tools', href: '/cards', label: 'Release cards', icon: QrCode, manager: false },
+  { group: 'Program tools', href: '/templates', label: 'Text messages', icon: MessageSquare, manager: false },
+  { group: 'Program tools', href: '/privacy', label: 'Data removal', icon: Trash2, manager: true },
+  { group: 'Program tools', href: '/outcomes', label: 'Outcomes', icon: BarChart3, manager: true },
+  { group: 'Team & admin', href: '/team', label: 'Team and audit', icon: UsersRound, manager: true },
+];
+
+function current(path: string): string {
+  if (path.startsWith('/alerts')) return '/caseload'; // alerts are opened from the dashboard
+  if (path === '/people/new') return path;
+  if (path.startsWith('/people')) return '/people';
+  return path;
+}
+
+/** Hiding a link is only tidiness: each manager page checks the role again on the server. */
+export function SideNav({ manager }: { manager: boolean }) {
+  const active = current(usePathname());
+  const links = LINKS.filter((l) => manager || !l.manager);
+  return (
+    <nav className="sidenav" aria-label="Main">
+      {links.map((l, i) => (
+        <div key={l.href}>
+          {l.group && l.group !== links[i - 1]?.group && <p className="group">{l.group}</p>}
+          <Link href={l.href} aria-current={active === l.href ? 'page' : undefined}>
+            <l.icon aria-hidden size={20} /> {l.label}
+          </Link>
+        </div>
+      ))}
+    </nav>
+  );
+}

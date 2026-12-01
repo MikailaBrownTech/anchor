@@ -1,0 +1,139 @@
+# Anchor
+
+Texting and staff-alert tool that helps people leaving Cuyahoga County Jail reach their first treatment appointment. Built from the PRD dated Nov 19, 2026.
+
+**Demo data only. Do not enter real client information.** Legal review and approved consent wording are required first (PRD NFR-4). A Supabase project that holds real health-related data also needs a signed business associate agreement (BAA) from Supabase.
+
+## Stack
+Next.js + React + TypeScript, Supabase (hosted PostgreSQL and staff sign-in), Drizzle ORM, Zod, Vitest. SMS goes through an interface (`src/lib/sms`). The MVP uses a mock provider and a phone simulator, so no Twilio account is needed.
+
+## Run it
+1. Create a Supabase project. Copy `.env.example` to `.env` and fill in:
+   - `DATABASE_URL`: Transaction pooler connection string, port 6543. Used by the running app.
+   - `DIRECT_URL`: Direct or Session connection string, port 5432. Used for migrations, seeding and tests.
+   - `PLAN_SECRET`: any long random string. Signs plan links.
+   - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: Project Settings > API. Staff sign-in. Never use the secret key here.
+2. Then:
+```
+npm install
+npm run db:migrate    # creates tables and turns on row-level security
+npm run db:seed       # demo organizations, staff records and one demo participant
+npm run dev           # http://localhost:3000, health check at /api/health
+```
+
+Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
+
+## Set up staff sign-in
+In the Supabase dashboard:
+1. **Turn off public sign-up:** Authentication > Sign In / Providers, switch off "Allow new users to sign up". Staff accounts are created by you only.
+2. **Check app-based codes are on:** Authentication > Multi-Factor, "TOTP (app authenticator)" enabled.
+3. **Create accounts:** Authentication > Users > Add user. Use a staff email (the demo records are `dana@demo.test` and `priya@demo.test`), set a strong password, and tick "Auto Confirm User".
+
+Then link the accounts to staff records:
+```
+npm run staff -- link                                              # links accounts whose email matches a staff record
+npm run staff -- add you@example.org "Your Name" program_manager   # or add a new staff record and link it
+npm run staff -- list
+```
+Open `/login`. The first sign-in shows a QR code to scan with an authenticator app. A signed-in account with no linked staff record gets no access.
+
+If someone loses their authenticator, delete their MFA factor in the Supabase dashboard (or delete and re-create the user, clear `staff.auth_user_id`, and link again).
+
+## Staff screens
+Program managers and admins can switch between **Staff view** and **Admin view** in the top bar. Staff view applies a case manager's permissions on the server, so it hides the manager pages and blocks manager actions until they switch back. Case managers have no switch.
+
+| Page | Who | What |
+|---|---|---|
+| `/caseload` | all staff | Dashboard: alert counts, alert list (escalated at the top), today's visits, people |
+| `/people` | all staff | Everyone, with search and status filters |
+| `/alerts/[id]` | all staff | Alert queue, the person and recent activity; claim, record what you did, close |
+| `/people/new` | all staff | Add a person with consent; texts them |
+| `/people/[id]` | all staff | Tabs: overview, visits, texts, consent and privacy, settings |
+| `/cards` | all staff | Sheet of eight release cards with a code that starts a text |
+| `/outcomes` | program manager, admin | Counts only, 7, 30, 90 days or all time; print or save as PDF |
+| `/templates` | all staff | Message library; program managers approve |
+| `/privacy` | program manager, admin | Records waiting for removal, with a review panel |
+| `/team` | program manager, admin | Staff list and audit log |
+
+Search boxes filter in the browser, so names and phone numbers never appear in a web address. The staff look is in `src/app/(staff)/staff.css`; pages participants see use `src/app/globals.css` only.
+
+## Plan page (no sign-in)
+`/p/<signed link>` shows the next visit with directions, call, ride and help buttons, plus 911, 988 and 211. `/p/<signed link>/print` is the one-page printed plan (large print available). Links expire after 14 days and stop working if the person texts STOP. For a person with no phone, tick "no phone" when adding them, then print their plan from their record.
+
+Set `BASE_URL` in `.env` to the public address when deployed. Without it, links point to `localhost` and will not open on a real phone.
+
+## Timed alerts
+No reply in 24 hours, a visit time passed by 2 hours, and escalation of alerts unclaimed for 1 staffed hour. Starting values are in `src/server/sweep.ts`; agree real ones with the pilot partner. They run:
+- every 60 seconds inside a long-running server (`SWEEP_INTERVAL_SECONDS`, 0 turns it off);
+- when an outside scheduler calls `/api/cron/sweep` with `Authorization: Bearer <CRON_SECRET>` (use this on serverless hosts such as Vercel);
+- and whenever someone opens the caseload.
+
+The sweep never sends texts.
+
+## Automation
+- **Visit reminders:** the day before and the same day. Phone calls get their own wording.
+- **"Did you make it?"** two hours after an in-person visit. YES or NO records it as self-reported; staff can confirm or correct it. NO raises an alert and offers a time with a case manager. Staff are asked to record the outcome only after a day without an answer.
+- **Assignment:** a new alert goes to the case manager with the fewest open alerts (only accounts that can sign in). It stays "not started" until someone says they are on it, and still escalates. Program managers can reassign.
+- **Priority:** fixed rules in `src/lib/priority.ts`.
+- **Auto-close:** "No reply" closes when the person replies. Alerts the app closes are left out of response-time figures.
+
+Automatic texts go only from the background scheduler (not from opening a page), only 8 AM to 7 PM Cleveland time, and never to people who are stopped, paused or calls only. Rules are in `src/server/auto-texts.ts`.
+
+## Message wording
+`/templates` lists every text. Staff suggest new wording; it is used only after a program manager approves it, and every version is kept. Edits cannot remove safety numbers, reply words or links, or name care or the justice system. Staff-hours sentences are generated by the app and are not editable. Built-in wording is in use until approved, and shows as "not yet approved".
+
+## Email for people with no phone
+Staff add an email instead of a phone. The person gets an invitation and joins by pressing **Join** on the page behind its link; nothing else is sent before that. Visit updates, reminders and "Did you make it?" follow. They answer with buttons on that page; email replies are not read. Opening a link changes nothing, because some mail filters open links.
+
+- Emails use the fixed subject "Your next step" and carry no names, addresses, provider names or visit types. Wording is in `src/server/email.ts` and is not editable on screen.
+- Links expire after 14 days and stop working if the address changes.
+- Sending: set `RESEND_API_KEY` (and `EMAIL_FROM` once you own a verified domain). Without a key, email is in practice mode and nothing is sent. Until then, Resend's test sender delivers only to the address on the Resend account.
+- Links point to `BASE_URL`. While that is `localhost`, they open only on the computer running the app.
+- Delivery is not tracked, so unanswered emails do not raise "no reply" alerts.
+- Email addresses go beyond the PRD data list (NFR-2). Update it and include email in the legal review.
+
+## Keeping and removing data
+Proposed periods from the PRD, **awaiting legal approval**: remove within 30 days of a request, or after 12 months without contact. Removing deletes the name, number, texts, notes, visit places and release date; counts and the audit log stay.
+- Staff record a request on the person's page. Texts stop at once and upcoming visits are cancelled in Anchor, without a text. The request shows as overdue only after 30 days.
+- Program managers download a copy of a person's data, and remove data, from the person's page or `/privacy`.
+- Automatic removal is **off**. `RETENTION_AUTO=on` turns it on. It cannot be undone.
+
+## Sign-up by text
+START, then YES (consent), then "do other people use this phone?". A shared phone is offered texts or calls only before any plan link is sent. Then the person sees their visit, or books a time with a case manager.
+
+## Wrong number
+A message that says only "wrong number" or "wrong person" stops all texts. A record created by that number is deleted. A client added by staff keeps their record but loses the number and its texts, and staff get an alert. Only a keyed fingerprint of the number is kept, so it is not messaged or re-added unless its owner texts START.
+
+## Database security
+Row-level security is on for every table with no policies, so Supabase's public REST API cannot read or write any data. Only this app's server, connecting directly, can. Do not query tables from the browser with `supabase-js` without writing policies first.
+
+## Windows note
+Run `npm test` from a terminal whose path uses an uppercase drive letter (`D:\...`). With a lowercase `d:\...` path, Vitest loads itself twice and every test fails with "failed to find the current suite".
+
+## Layout
+- `src/app`: pages. `(auth)` sign-in, `(staff)` staff screens, `p/` plan page, `sim/` phone simulator (development only)
+- `src/server`: all logic, with no web code: texting, booking, staff actions, timed alerts, access rules
+- `src/db`: schema, client, migrations runner, seed, staff linking. SQL migrations are in `drizzle/`
+- `src/lib`: hours, time, phone, SMS and Supabase helpers
+- `test`: Vitest tests. Database tests run in a temporary schema and delete it afterward
+
+## Sprints
+- **Sprint 0, foundation: done.**
+- **Sprint 1, text flow: done.** START, consent, replies, STOP, 911/988/211, neutral wording, after-hours wording, booking a time with a case manager, unrecognized words.
+- **Sprint 2, staff alert loop: done, pending a live sign-in check.** Staff sign-in with MFA, caseload and alerts, add person, visits, no-reply and missed-visit alerts, escalation, roles, org separation, audit log.
+- **Sprint 3, plan page and outcomes: done.** Plan page buttons, printed plan, release cards with QR code, people with no phone, outcome counts.
+- **Sprint 4, required gaps: done.** Shared-phone question, wrong-number handling, release date, background scheduler.
+- **Sprint 5, wording and data removal: done.** Message library with approval (FR-36), data export and removal (FR-17, NFR-16).
+- **Sprint 6, new staff look: done.** Sidebar, dashboard, people list, tabbed records, side-by-side screens, search and filters.
+- **Sprint 7, less chasing: done.** Reminders, attendance question, alert assignment and priority, auto-close.
+- **Sprint 8, email: done.** Join by email, visit updates and reminders, buttons instead of replies. Plan pages no longer show the visit type, and messages say "our team".
+- **Before any real pilot:** legal review (consent wording, privacy, retention periods), tested backups (NFR-13), incident response plan (NFR-17), accessibility check (NFR-5), real SMS vendor and carrier registration.
+- Later, to be planned: suggested rewording, free-form staff messages, outcome trend chart with date filters and export, organization and program filters, editing an alert's owner or due time, mark-as-done and keep-open.
+- Later: visit reminders, resource search, Spanish templates, referral network.
+
+## Known gaps
+- Outcomes count the 7 days from the release date only when staff record it. Otherwise from the join date.
+- Removing data also removes the release date, so that person's 7-day figure is then counted from the join date.
+- The release date reveals that someone was in jail. It goes beyond the data list in PRD NFR-2, so update that requirement and include it in the legal review.
+- Staff-added wrong numbers keep the client record. The PRD edge-case table says delete the record; confirm which is wanted.
+- The release card code uses the `SMSTO:` format. Test it on real iPhone and Android cameras before printing in quantity.

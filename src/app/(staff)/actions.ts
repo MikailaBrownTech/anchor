@@ -1,0 +1,178 @@
+'use server';
+
+// Server actions are public endpoints, so every one signs the caller in through requireStaff() first.
+import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { COOKIE_SECURITY } from '@/lib/supabase/env';
+import { VIEW_COOKIE } from '@/server/authz';
+import type { Ctx } from '@/server/ctx';
+import { getCtx } from '@/server/runtime';
+import { requireStaff } from '@/server/session';
+import { recordDeletionRequest, removePersonData } from '@/server/retention';
+import * as staffOps from '@/server/staff';
+import { approveBuiltIn, approveTemplate, isKey, saveDraft } from '@/server/templates';
+import { UserError, type AppointmentInput, type PersonChange, type Staff } from '@/server/staff';
+
+const str = (f: FormData, k: string) => String(f.get(k) ?? '');
+const on = (f: FormData, k: string) => f.get(k) === 'on';
+function id(f: FormData, k: string): number {
+  const n = Number(f.get(k));
+  if (!Number.isInteger(n) || n <= 0) throw new Error('Bad id');
+  return n;
+}
+
+/** Runs a staff operation, then returns to `back` with a success or problem message. */
+async function act(back: string, done: string, op: (ctx: Ctx, staff: Staff) => Promise<unknown>) {
+  const staff = await requireStaff();
+  let problem: string | null = null;
+  try {
+    await op(getCtx(), staff);
+  } catch (e) {
+    if (!(e instanceof UserError)) throw e;
+    problem = e.message;
+  }
+  const [path, query] = back.split('?');
+  revalidatePath(path);
+  redirect(`${path}?${query ? `${query}&` : ''}${problem ? 'error' : 'ok'}=${encodeURIComponent(problem ?? done)}`);
+}
+
+const PERSON_TABS = ['visits', 'texts', 'privacy', 'settings'];
+/** The person's page, on the tab the form was sent from. Only known tab names reach the address. */
+function personPage(f: FormData, personId: number): string {
+  const tab = str(f, 'tab');
+  return `/people/${personId}${PERSON_TABS.includes(tab) ? `?tab=${tab}` : ''}`;
+}
+
+/** The message library, still showing the message that was being worked on. */
+const templatePage = (key: string) => (isKey(key) ? `/templates?m=${key}` : '/templates');
+
+const visitInput = (f: FormData): AppointmentInput => ({
+  when: str(f, 'when'),
+  provider: str(f, 'provider'),
+  type: str(f, 'type'),
+  place: str(f, 'place'),
+  providerPhone: str(f, 'providerPhone'),
+  confirmed: on(f, 'confirmed'),
+  kind: str(f, 'kind') === 'contact' ? 'contact' : 'treatment',
+});
+
+/** Switches a manager between the staff and admin views. It cannot raise anyone's permissions (see inView). */
+export async function setView(f: FormData) {
+  await requireStaff();
+  const jar = await cookies();
+  if (str(f, 'view') === 'staff') jar.set(VIEW_COOKIE, 'staff', { ...COOKIE_SECURITY, path: '/' });
+  else jar.delete(VIEW_COOKIE);
+  revalidatePath('/', 'layout');
+  redirect('/caseload'); // the page they were on may be for managers only
+}
+
+export async function claimAlert(f: FormData) {
+  const alertId = id(f, 'alertId');
+  await act(`/alerts/${alertId}`, 'You own this alert.', async (ctx, staff) => {
+    if (!(await staffOps.claimAlert(ctx, staff, alertId))) throw new UserError('Someone else already claimed it.');
+  });
+}
+
+export async function closeAlert(f: FormData) {
+  const alertId = id(f, 'alertId');
+  await act(`/alerts/${alertId}`, 'Alert closed.', (ctx, staff) =>
+    staffOps.closeAlert(ctx, staff, alertId, { action: str(f, 'action'), failureReason: str(f, 'failureReason') }));
+}
+
+export async function assignAlert(f: FormData) {
+  const alertId = id(f, 'alertId');
+  const ownerId = str(f, 'ownerId') ? id(f, 'ownerId') : null;
+  await act(`/alerts/${alertId}`, 'Assignment saved.', (ctx, staff) => staffOps.assignAlert(ctx, staff, alertId, ownerId));
+}
+
+export async function addVisit(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(personPage(f, personId), 'Visit saved and the person was texted.', (ctx, staff) =>
+    staffOps.createAppointment(ctx, staff, personId, visitInput(f)));
+}
+
+export async function changeVisit(f: FormData) {
+  const personId = id(f, 'personId');
+  const visitId = id(f, 'visitId');
+  const op = str(f, 'op');
+  await act(personPage(f, personId), 'Visit updated.', (ctx, staff) => {
+    if (op === 'save') return staffOps.updateAppointment(ctx, staff, visitId, visitInput(f));
+    if (op === 'cancel') return staffOps.cancelAppointment(ctx, staff, visitId);
+    if (op === 'kept' || op === 'missed') return staffOps.recordOutcome(ctx, staff, visitId, op, str(f, 'reason'));
+    throw new UserError('Unknown action.');
+  });
+}
+
+export async function changePerson(f: FormData) {
+  const personId = id(f, 'personId');
+  const type = str(f, 'type');
+  await act(personPage(f, personId), 'Saved.', (ctx, staff) => {
+    let change: PersonChange;
+    if (type === 'details') {
+      change = {
+        type, name: str(f, 'name'), notes: str(f, 'notes'), backupContact: str(f, 'backupContact'), releasedOn: str(f, 'releasedOn'),
+        sharedPhone: on(f, 'sharedPhone'), callsOnly: on(f, 'callsOnly'),
+      };
+    } else if (type === 'phone') change = { type, phone: str(f, 'phone') };
+    else if (type === 'email') change = { type, email: str(f, 'email') };
+    else if (type === 'pause' || type === 'resume' || type === 'withdraw' || type === 'invite') change = { type };
+    else throw new UserError('Unknown action.');
+    return staffOps.updatePerson(ctx, staff, personId, change);
+  });
+}
+
+export async function requestDeletion(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(personPage(f, personId), 'Request recorded. Texts have stopped and upcoming visits are cancelled.', (ctx, staff) => recordDeletionRequest(ctx, staff, personId));
+}
+
+export async function removeData(f: FormData) {
+  const personId = id(f, 'personId');
+  const back = str(f, 'from') === 'privacy' ? '/privacy' : personPage(f, personId);
+  await act(back, 'Personal data removed.', async (ctx, staff) => {
+    if (!on(f, 'sure')) throw new UserError('Tick the box to confirm. Removal cannot be undone.');
+    await removePersonData(ctx, staff, personId);
+  });
+}
+
+export async function saveTemplate(f: FormData) {
+  await act(templatePage(str(f, 'key')), 'Draft saved. It is not used until a program manager approves it.', (ctx, staff) =>
+    saveDraft(ctx, staff, str(f, 'key'), str(f, 'body')));
+}
+
+export async function approveWording(f: FormData) {
+  const key = str(f, 'key');
+  const draft = f.get('templateId') ? id(f, 'templateId') : null;
+  await act(templatePage(key), 'Approved.', (ctx, staff) => (draft ? approveTemplate(ctx, staff, draft) : approveBuiltIn(ctx, staff, key)));
+}
+
+export type AddPersonState = { error?: string; values?: Record<string, string> };
+
+// Returns the typed values on a problem, so nothing has to be re-entered and no phone number goes into a URL.
+export async function addPerson(_prev: AddPersonState, f: FormData): Promise<AddPersonState> {
+  const staff = await requireStaff();
+  let personId: number;
+  try {
+    const person = await staffOps.addPerson(getCtx(), staff, {
+      name: str(f, 'name'),
+      phone: str(f, 'phone'),
+      noPhone: on(f, 'noPhone'),
+      email: str(f, 'email'),
+      consent: on(f, 'consent'),
+      sharedPhone: on(f, 'sharedPhone'),
+      callsOnly: on(f, 'callsOnly'),
+      backupContact: str(f, 'backupContact'),
+      releasedOn: str(f, 'releasedOn'),
+      appointment: str(f, 'when') ? visitInput(f) : undefined,
+    });
+    personId = person.id;
+  } catch (e) {
+    if (!(e instanceof UserError)) throw e;
+    const values: Record<string, string> = {};
+    for (const [k, v] of f.entries()) if (typeof v === 'string') values[k] = v;
+    return { error: e.message, values };
+  }
+  revalidatePath('/caseload');
+  redirect(`/people/${personId}?ok=${encodeURIComponent('Added.')}`);
+}

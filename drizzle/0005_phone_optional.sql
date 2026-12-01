@@ -1,0 +1,1 @@
+ALTER TABLE "people" ALTER COLUMN "phone" DROP NOT NULL;

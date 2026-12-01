@@ -1,0 +1,60 @@
+import Link from 'next/link';
+import { UserPlus, Users } from 'lucide-react';
+import { fmtPhone } from '@/lib/phone';
+import { fmtWhen } from '@/lib/time';
+import { getCtx } from '@/server/runtime';
+import { requireStaff } from '@/server/session';
+import { audit, caseload } from '@/server/staff';
+import { FilterList } from '../filter-list';
+import { Avatar, PageHead, StatusTag } from '../ui';
+
+export const dynamic = 'force-dynamic';
+
+export default async function PeoplePage() {
+  const staff = await requireStaff();
+  const ctx = getCtx();
+  const rows = await caseload(ctx, staff);
+  await audit(ctx, staff, 'view.people');
+
+  return (
+    <>
+      <PageHead icon={Users} title={`Everyone (${rows.length})`} sub="People who have not texted STOP or withdrawn. Those needing action are first.">
+        <Link className="btn" href="/people/new"><UserPlus aria-hidden size={18} /> Add a person</Link>
+      </PageHead>
+      <div className="card">
+        <FilterList
+          label="Search by name, phone or email"
+          empty="No one yet."
+          filters={[
+            { id: 'action', label: 'Needs action' }, { id: 'active', label: 'Active' }, { id: 'pending', label: 'Pending' },
+            { id: 'paused', label: 'Paused' }, { id: 'unreachable', label: 'Unreachable' },
+          ]}
+          columns={['Person', 'Contact', 'Next visit', 'Status']}
+          items={rows.map(({ person, openAlerts, nextAt }) => ({
+            id: person.id,
+            search: `${person.name} ${person.phone ?? ''} ${person.email ?? ''}`,
+            tags: [person.status, ...(openAlerts ? ['action'] : [])],
+            node: (
+              <tr>
+                <td>
+                  <span className="row" style={{ justifyContent: 'flex-start', flexWrap: 'nowrap' }}>
+                    <Avatar name={person.name} />
+                    <Link href={`/people/${person.id}`}>{person.name}</Link>
+                  </span>
+                </td>
+                <td>{person.phone ? fmtPhone(person.phone) : person.email ?? <span className="muted">No phone or email</span>}</td>
+                <td>{nextAt ? fmtWhen(nextAt) : <span className="muted">none</span>}</td>
+                <td>
+                  <span className="tags">
+                    <StatusTag status={person.status} />
+                    {openAlerts > 0 && <span className="tag hot">Needs action</span>}
+                  </span>
+                </td>
+              </tr>
+            ),
+          }))}
+        />
+      </div>
+    </>
+  );
+}
