@@ -29,6 +29,7 @@ export async function emailPage(ctx: Ctx, token: string) {
   return {
     status: person.status,
     joined,
+    canJoin: !joined && !person.deletionRequestedAt,
     staff: staffLine(org, ctx.now()),
     next: next ? { startsAt: next.startsAt, byPhone: next.place === PHONE_PLACE } : null,
     asking: asking?.status === 'scheduled' ? { startsAt: asking.startsAt } : null,
@@ -52,6 +53,7 @@ export async function emailAction(ctx: Ctx, token: string, action: EmailAction):
   }
   if (action !== 'join' && action !== 'stop' && !joined) return false;
   if (action === 'join' && joined) return true; // pressed twice
+  if (action === 'join' && person.deletionRequestedAt) return false; // their data is waiting to be removed
   if (action === 'stop' && person.status === 'stopped') return true;
 
   await ctx.db.insert(s.messages).values({

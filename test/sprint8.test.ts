@@ -6,7 +6,7 @@ import { resendProvider } from '@/lib/email/resend';
 import { sendAutoTexts } from '@/server/auto-texts';
 import { EMAIL_LINK_DAYS, EMAIL_WORDING, emailText, makeEmailToken, readEmailToken, SUBJECT } from '@/server/email';
 import { EMAIL_ACTIONS, emailAction, emailPage } from '@/server/email-actions';
-import { removePersonData } from '@/server/retention';
+import { recordDeletionRequest, removePersonData } from '@/server/retention';
 import * as ops from '@/server/staff';
 import { sweep } from '@/server/sweep';
 import { createTestDb, makeTestCtx, seedOrg, MON_1PM } from './helpers/testdb';
@@ -157,6 +157,15 @@ describe('buttons', () => {
     expect(x.t.email.sent).toHaveLength(before);
     await x.press('join', link);
     expect((await x.who()).status).toBe('active');
+  });
+
+  it('someone waiting for their data to be removed cannot join again from an old email', async () => {
+    const x = await joined();
+    const link = x.token();
+    await recordDeletionRequest(x.t.ctx, x.dana, x.added.id);
+    expect((await emailPage(x.t.ctx, link))!.canJoin).toBe(false);
+    expect(await x.press('join', link)).toBe(false);
+    expect((await x.who()).status).toBe('stopped');
   });
 
   it('reminders and "did you make it?" arrive by email and are answered with a button', async () => {

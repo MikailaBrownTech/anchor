@@ -23,7 +23,7 @@ export default async function EmailLinkPage({ params, searchParams }: { params: 
   const { done } = await searchParams;
   const data = await emailPage(getCtx(), token);
   if (!data) notFound();
-  const { status, joined, next, asking, planUrl, staff } = data;
+  const { status, joined, canJoin, next, asking, planUrl, staff } = data;
   const button = (action: EmailAction, label: string, alt = false) => (
     <form method="post" action={`/e/${token}/${action}`}><button className={`btn wide ${alt ? 'alt' : ''}`}>{label}</button></form>
   );
@@ -44,7 +44,7 @@ export default async function EmailLinkPage({ params, searchParams }: { params: 
       {status === 'stopped' && (
         <>
           <div className="card">You are not getting these emails.</div>
-          {button('join', 'Join again')}
+          {canJoin && button('join', 'Join again')}
         </>
       )}
 
