@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { isOpen } from '@/lib/hours';
 import { simEnabled } from '@/lib/sim';
+import { withTimeout } from '@/lib/timeout';
 import { fmtDate, fmtTime, fmtWhen, greeting } from '@/lib/time';
 import * as s from '@/db/schema';
 import { eq } from 'drizzle-orm';
@@ -24,17 +25,19 @@ export const maxDuration = 30; // seconds: fail soon rather than hang for minute
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Flash & { show?: string }> }) {
   const staff = await requireStaff();
   const ctx = getCtx();
-  await sweep(ctx, staff.orgId); // timed alerts are brought up to date whenever the list is opened
+  // Each part has a limit and a name, so a stuck one shows up in the logs by name instead of hanging the page.
+  const T = <V,>(label: string, work: PromiseLike<V>) => withTimeout(`caseload: ${label}`, work, 8000);
+  await T('sweep', sweep(ctx, staff.orgId)); // timed alerts are brought up to date whenever the list is opened
   const [todos, slipping, week, alerts, rows, today, [org]] = await Promise.all([
-    todoList(ctx, staff),
-    needsAttention(ctx, staff),
-    canManage(staff) ? weeklySummary(ctx, staff) : null,
-    listAlerts(ctx, staff),
-    caseload(ctx, staff),
-    todaysVisits(ctx, staff),
-    ctx.db.select({ hours: s.orgs.hours }).from(s.orgs).where(eq(s.orgs.id, staff.orgId)),
+    T('todoList', todoList(ctx, staff)),
+    T('needsAttention', needsAttention(ctx, staff)),
+    canManage(staff) ? T('weeklySummary', weeklySummary(ctx, staff)) : null,
+    T('listAlerts', listAlerts(ctx, staff)),
+    T('caseload', caseload(ctx, staff)),
+    T('todaysVisits', todaysVisits(ctx, staff)),
+    T('org', ctx.db.select({ hours: s.orgs.hours }).from(s.orgs).where(eq(s.orgs.id, staff.orgId))),
   ]);
-  await audit(ctx, staff, 'view.caseload');
+  await T('audit', audit(ctx, staff, 'view.caseload'));
   const q = await searchParams;
   const show = ['overdue', 'unclaimed', 'mine', 'high', 'unassigned'].includes(q.show ?? '') ? q.show! : 'all';
   const now = ctx.now();
