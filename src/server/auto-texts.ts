@@ -1,7 +1,8 @@
-// Texts (or emails) the app sends on its own: visit reminders, and "did you make it?" afterward. Only the background
+// Texts (or emails) the app sends on its own: visit reminders, "did you make it?" and weekly check-ins. Only the background
 // scheduler calls this. Daytime only, and sendText still refuses anyone stopped, paused or calls only.
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
 import * as s from '@/db/schema';
+import { isOpen } from '@/lib/hours';
 import { fmtWhen, localDateKey, localHour } from '@/lib/time';
 import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
@@ -19,15 +20,20 @@ export const AUTO = {
   askAfterMs: 2 * HOUR, // how long after a visit starts to ask about it
   askWithinMs: DAY, // never ask about an older visit
   answerFirstMs: 2 * HOUR, // hold a reminder this long after asking
+  checkInWeeks: 4, // one a week for the first four weeks after joining
+  followUpAfterMs: 18 * HOUR, // "we missed you" goes out the morning after a recorded missed visit
+  followUpWithinMs: 3 * DAY, // and never for an older one
 };
 
 export const inTextingHours = (now: Date) => localHour(now) >= AUTO.fromHour && localHour(now) < AUTO.toHour;
 
 /** Visits belonging to people who can be texted a question right now. */
-function visits(ctx: Ctx, ...where: Parameters<typeof and>) {
+function visits(ctx: Ctx, ...args: [...where: Parameters<typeof and>] | [status: 'missed', ...where: Parameters<typeof and>]) {
+  const status = args[0] === 'missed' ? 'missed' : 'scheduled';
+  const where = (args[0] === 'missed' ? args.slice(1) : args) as Parameters<typeof and>;
   return ctx.db.select({ visit: s.appointments, person: s.people }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
-    .where(and(eq(s.appointments.status, 'scheduled'), eq(s.people.status, 'active'), or(isNotNull(s.people.phone), isNotNull(s.people.email)),
+    .where(and(eq(s.appointments.status, status), eq(s.people.status, 'active'), or(isNotNull(s.people.phone), isNotNull(s.people.email)),
       eq(s.people.callsOnly, false), ...where));
 }
 
@@ -96,8 +102,86 @@ async function askAboutVisits(ctx: Ctx) {
   }
 }
 
+/**
+ * The day after staff record a missed visit, offer a new time. Nothing is sent when the person already said
+ * they missed it (they were offered one then), has another visit booked, is mid-conversation, or when staff
+ * are already working with them.
+ */
+async function followUpMissed(ctx: Ctx) {
+  const now = ctx.now();
+  const missed = await visits(ctx, 'missed',
+    eq(s.appointments.selfReported, false),
+    isNull(s.appointments.followedUpAt),
+    lte(s.appointments.startsAt, new Date(now.getTime() - AUTO.followUpAfterMs)),
+    gt(s.appointments.startsAt, new Date(now.getTime() - AUTO.followUpWithinMs)));
+
+  const done = new Set<number>(); // one message at a time for each person
+  for (const { visit, person } of missed) {
+    if (visit.place === PHONE_PLACE || person.chatState !== null || done.has(person.id)) continue;
+
+    // Another visit is booked: nothing to rebook, so this one is settled.
+    const [booked] = await ctx.db.select({ id: s.appointments.id }).from(s.appointments).where(and(
+      eq(s.appointments.personId, person.id), eq(s.appointments.status, 'scheduled'), gt(s.appointments.startsAt, now))).limit(1);
+    if (booked) {
+      await ctx.db.update(s.appointments).set({ followedUpAt: now }).where(eq(s.appointments.id, visit.id));
+      continue;
+    }
+    // Staff are already on it (or finished with them since): leave it to them. Settled for good.
+    // The "record the outcome" alert does not count: closing it is how a missed visit gets recorded.
+    const handled = (await ctx.db.select({ kind: s.alerts.kind, status: s.alerts.status, closedAt: s.alerts.closedAt, auto: s.alerts.autoClosed }).from(s.alerts)
+      .where(eq(s.alerts.personId, person.id)))
+      .some((a) => a.kind !== 'missed' && (a.status === 'claimed' || (a.status === 'closed' && !a.auto && !!a.closedAt && a.closedAt > visit.startsAt)));
+    if (handled) {
+      await ctx.db.update(s.appointments).set({ followedUpAt: now }).where(eq(s.appointments.id, visit.id));
+      continue;
+    }
+    // Not on top of another message: tried again on a later run.
+    const [recent] = await ctx.db.select({ id: s.messages.id }).from(s.messages).where(and(
+      eq(s.messages.personId, person.id), eq(s.messages.direction, 'out'),
+      gt(s.messages.at, new Date(now.getTime() - AUTO.quietGapMs)))).limit(1);
+    if (recent) continue;
+
+    const claimed = await ctx.db.update(s.appointments).set({ followedUpAt: now })
+      .where(and(eq(s.appointments.id, visit.id), isNull(s.appointments.followedUpAt))).returning({ id: s.appointments.id });
+    if (!claimed.length) continue;
+    done.add(person.id);
+    // Texts ask a question they can answer; email points to the page with the help button.
+    const res = await sendText(ctx, person, person.phone ? 'booking' : 'followup', T.missedFollowUp(fmtWhen(visit.startsAt)));
+    if (person.phone && res && res.status !== 'failed') {
+      await ctx.db.update(s.people).set({ chatState: 'awaiting_mode', chatData: null }).where(eq(s.people.id, person.id));
+    }
+  }
+}
+
+/** Sent only while staff are open, so someone who answers that they need help can be reached. */
+async function sendCheckIns(ctx: Ctx) {
+  const now = ctx.now();
+  const due = await ctx.db.select({ person: s.people, hours: s.orgs.hours }).from(s.people)
+    .innerJoin(s.orgs, eq(s.orgs.id, s.people.orgId))
+    .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), isNull(s.people.chatState),
+      or(isNotNull(s.people.phone), isNotNull(s.people.email)),
+      lte(s.people.activatedAt, new Date(now.getTime() - 7 * DAY)),
+      gt(s.people.activatedAt, new Date(now.getTime() - (AUTO.checkInWeeks + 1) * 7 * DAY))));
+
+  for (const { person, hours } of due) {
+    if (hours && !isOpen(hours, now)) continue;
+    // A week that was missed is not made up later: one check-in covers it.
+    const week = Math.min(AUTO.checkInWeeks, Math.floor((now.getTime() - person.activatedAt!.getTime()) / (7 * DAY)));
+    if (person.checkInsSent >= week) continue;
+    const [recent] = await ctx.db.select({ id: s.messages.id }).from(s.messages).where(and(
+      eq(s.messages.personId, person.id), eq(s.messages.direction, 'out'),
+      gt(s.messages.at, new Date(now.getTime() - AUTO.quietGapMs)))).limit(1);
+    if (recent) continue; // not on top of another message; tried again later
+    const claimed = await ctx.db.update(s.people).set({ checkInsSent: week, lastCheckInAt: now })
+      .where(and(eq(s.people.id, person.id), lt(s.people.checkInsSent, week))).returning({ id: s.people.id });
+    if (claimed.length) await sendText(ctx, person, 'checkin', T.checkIn());
+  }
+}
+
 export async function sendAutoTexts(ctx: Ctx) {
   if (!inTextingHours(ctx.now())) return;
   await askAboutVisits(ctx);
   await sendReminders(ctx);
+  await followUpMissed(ctx);
+  await sendCheckIns(ctx);
 }

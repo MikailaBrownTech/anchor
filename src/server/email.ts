@@ -23,6 +23,11 @@ export const EMAIL_WORDING: Partial<Record<TemplateKey, (vars: Record<string, st
   remind_today: (v) => `Reminder: your next visit is today, ${v.when}.`,
   remind_call: (v) => `Reminder: our team will call you ${v.when}.`,
   ask_attendance: (v) => `Did you make it to your visit on ${v.when}? Open the link below to answer.`,
+  check_in: () => 'Checking in. How are things going? Open the link below to answer.',
+  ride_pass: () => 'Good news: a bus pass is arranged for your visit.',
+  ride_arranged: () => 'Good news: a ride is arranged for your visit.',
+  missed_follow_up: (v) => `We missed you at your visit on ${v.when}. Open the link below to ask for help setting a new time.`,
+  tried_reaching: () => 'We tried to reach you. Open the link below and ask for help, and a person will contact you.',
 };
 
 export function emailText(message: string, link: string) {

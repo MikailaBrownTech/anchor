@@ -9,6 +9,9 @@ import { VIEW_COOKIE } from '@/server/authz';
 import type { Ctx } from '@/server/ctx';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
+import { reachOut } from '@/server/at-risk';
+import { quickAction } from '@/server/quick-actions';
+import { setEmailAlerts } from '@/server/staff-email';
 import { recordDeletionRequest, removePersonData } from '@/server/retention';
 import * as staffOps from '@/server/staff';
 import { approveBuiltIn, approveTemplate, isKey, saveDraft } from '@/server/templates';
@@ -27,7 +30,9 @@ async function act(back: string, done: string, op: (ctx: Ctx, staff: Staff) => P
   const staff = await requireStaff();
   let problem: string | null = null;
   try {
-    await op(getCtx(), staff);
+    // An operation may return its own sentence about what happened.
+    const said = await op(getCtx(), staff);
+    if (typeof said === 'string') done = said;
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
     problem = e.message;
@@ -78,6 +83,34 @@ export async function closeAlert(f: FormData) {
   const alertId = id(f, 'alertId');
   await act(`/alerts/${alertId}`, 'Alert closed.', (ctx, staff) =>
     staffOps.closeAlert(ctx, staff, alertId, { action: str(f, 'action'), failureReason: str(f, 'failureReason') }));
+}
+
+export async function runQuickAction(f: FormData) {
+  const alertId = id(f, 'alertId');
+  await act(`/alerts/${alertId}`, 'Done.', (ctx, staff) => quickAction(ctx, staff, alertId, str(f, 'quick')));
+}
+
+export async function changeDue(f: FormData) {
+  const alertId = id(f, 'alertId');
+  await act(`/alerts/${alertId}`, 'Follow-up time saved.', (ctx, staff) => staffOps.setAlertDue(ctx, staff, alertId, str(f, 'when')));
+}
+
+export async function markAlertDone(f: FormData) {
+  const alertId = id(f, 'alertId');
+  await act(`/alerts/${alertId}`, 'Alert closed.', (ctx, staff) => staffOps.markDone(ctx, staff, alertId));
+}
+
+export async function reachOutTo(f: FormData) {
+  const personId = id(f, 'personId');
+  await act('/caseload', 'Done.', (ctx, staff) => reachOut(ctx, staff, personId));
+}
+
+export async function setEmailAlertsAction(f: FormData) {
+  await act('/caseload', 'Saved.', async (ctx, staff) => {
+    const on = str(f, 'on') === 'yes';
+    await setEmailAlerts(ctx, staff, on);
+    return on ? 'Email alerts are on.' : 'Email alerts are off.';
+  });
 }
 
 export async function assignAlert(f: FormData) {

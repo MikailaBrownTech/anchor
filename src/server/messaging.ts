@@ -49,6 +49,12 @@ export const T = {
   remindCall: (when: string) => msg('remind_call', { when }),
   askAttendance: (when: string) => msg('ask_attendance', { when }),
   attended: () => msg('attended'),
+  checkIn: () => msg('check_in'),
+  // Sent by a staff member's one-tap action (see quick-actions.ts).
+  ridePass: () => msg('ride_pass'),
+  rideArranged: () => msg('ride_arranged'),
+  triedReaching: () => msg('tried_reaching'),
+  missedFollowUp: (when: string) => msg('missed_follow_up', { when }),
   notAttended: (contact: string) => msg('not_attended', { contact_line: contact }),
   no: (contact: string, phone: string | null) => msg('no', { contact_line: contact, call_phone: phone ? `Or call ${phone}. ` : '' }),
   help: (contact: string, phone: string | null) => msg('help', { contact_line: contact, call_phone: phone ? `Call ${phone}. ` : '' }),
@@ -286,6 +292,10 @@ async function handleBookingReply(ctx: Ctx, person: Person, word: string) {
   return sendText(ctx, person, 'booked', T.booked(mode, fmtWhen(booked.startsAt), planUrl(ctx, person.id)));
 }
 
+/** What staff are told when someone answers a check-in with 2 or 3. */
+export const checkInReason = (answer: '2' | '3') =>
+  answer === '3' ? 'Person said they need help now (check-in 3).' : 'Person said they are struggling (check-in 2).';
+
 // ---- Closing alerts the app can see are finished -------------------------------------------------
 
 /** Closes open alerts of one kind because what they asked for has happened. Not counted as staff response. */
@@ -506,6 +516,10 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
     }
   }
 
+  if (['1', '2', '3'].includes(word) && person.chatState === null && person.lastCheckInAt) {
+    await ctx.db.update(s.people).set({ lastCheckInAt: null }).where(eq(s.people.id, person.id));
+  }
+
   // Mid-conversation, replies answer the question asked. Some words always keep their normal meaning.
   if (isSetup(person.chatState)) {
     // Here NO answers the question, and CALL ME can answer the calls-or-texts question.
@@ -521,8 +535,12 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
   const asked = { force: true };
 
   switch (word) {
-    case 'YES': case 'Y':
+    case 'YES': case 'Y': {
+      // A YES to a reminder confirms the next visit, so staff can see it.
+      const next = await nextAppointment(ctx, person.id);
+      if (next && !next.confirmed) await ctx.db.update(s.appointments).set({ confirmed: true }).where(eq(s.appointments.id, next.id));
       return void (await sendText(ctx, person, 'other', T.confirmed()));
+    }
     case 'NO': case 'N':
       await createAlert(ctx, person, 'no', 'Person replied NO. Find out why and offer help.');
       return void (await sendText(ctx, person, 'other', T.no(contact, helpPhone)));
@@ -537,7 +555,7 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
     case '1':
       return void (await sendText(ctx, person, 'other', T.good()));
     case '2': case '3':
-      await createAlert(ctx, person, 'help', word === '3' ? 'Person said they need help now (check-in 3).' : 'Person said they are struggling (check-in 2).');
+      await createAlert(ctx, person, 'help', checkInReason(word));
       return void (await sendText(ctx, person, 'other', T.help(contact, helpPhone)));
     default:
       if (BENIGN_WORDS.has(word)) return void (await sendText(ctx, person, 'other', T.thanks()));
