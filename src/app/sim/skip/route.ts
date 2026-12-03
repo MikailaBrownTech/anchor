@@ -1,3 +1,4 @@
+import { simEnabled } from '@/lib/sim';
 import { eq, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import * as s from '@/db/schema';
@@ -13,7 +14,7 @@ const CHOICES = [3, 24, 48]; // hours
 // background jobs run once, so reminders, "did you make it", check-ins and follow-ups fire as they would.
 // Texts only go out in the usual hours (8 AM to 7 PM Cleveland), and only for people who can be messaged.
 export async function POST(req: Request) {
-  if (process.env.NODE_ENV === 'production') return new Response('Not found', { status: 404 });
+  if (!simEnabled()) return new Response('Not found', { status: 404 });
   const form = await req.formData();
   const phone = String(form.get('phone') ?? '');
   const to = String(form.get('to') ?? '');

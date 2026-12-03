@@ -1,3 +1,4 @@
+import { simEnabled } from '@/lib/sim';
 import { notFound } from 'next/navigation';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { db } from '@/db/client';
@@ -14,7 +15,7 @@ const bubble = (out: boolean) => ({
 });
 
 export default async function Simulator({ searchParams }: { searchParams: Promise<{ phone?: string; to?: string; note?: string }> }) {
-  if (process.env.NODE_ENV === 'production') notFound();
+  if (!simEnabled()) notFound();
   const q = await searchParams;
   const orgs = await db.select().from(s.orgs).orderBy(asc(s.orgs.id));
   const phone = q.phone ?? '2165550111';

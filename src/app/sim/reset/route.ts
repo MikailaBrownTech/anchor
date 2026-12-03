@@ -1,3 +1,4 @@
+import { simEnabled } from '@/lib/sim';
 import { eq } from 'drizzle-orm';
 import { db } from '@/db/client';
 import * as s from '@/db/schema';
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 // Demo phone simulator: clears the TEXT THREAD for one phone number and nothing else.
 // Enrollment status, consent, appointments, booking progress and alerts are left exactly as they are.
 export async function POST(req: Request) {
-  if (process.env.NODE_ENV === 'production') return new Response('Not found', { status: 404 });
+  if (!simEnabled()) return new Response('Not found', { status: 404 });
   const form = await req.formData();
   const phone = String(form.get('phone') ?? '');
   const to = String(form.get('to') ?? '');

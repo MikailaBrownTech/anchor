@@ -1,3 +1,4 @@
+import { simEnabled } from '@/lib/sim';
 import { handleInbound } from '@/server/messaging';
 import { getCtx } from '@/server/runtime';
 
@@ -5,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 // Demo phone simulator. Disabled in production.
 export async function POST(req: Request) {
-  if (process.env.NODE_ENV === 'production') return new Response('Not found', { status: 404 });
+  if (!simEnabled()) return new Response('Not found', { status: 404 });
   const form = await req.formData();
   const phone = String(form.get('phone') ?? '');
   const to = String(form.get('to') ?? '');
