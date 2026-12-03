@@ -109,11 +109,17 @@ export async function outcomes(ctx: Ctx, staff: Staff, days = 0, range?: Range |
   const ids = people.map((p) => p.id);
   const none = ids.length === 0;
 
-  const messages = none ? [] : await ctx.db.select({ personId: s.messages.personId, id: s.messages.id, direction: s.messages.direction, kind: s.messages.kind, status: s.messages.status, at: s.messages.at })
-    .from(s.messages).where(inArray(s.messages.personId, ids)).orderBy(s.messages.id);
-  const visits = none ? [] : await ctx.db.select().from(s.appointments).where(inArray(s.appointments.personId, ids));
-  const withdrawals = none ? [] : await ctx.db.select({ personId: s.consents.personId }).from(s.consents)
-    .where(and(inArray(s.consents.personId, ids), eq(s.consents.kind, 'withdraw')));
+  // Fetched for the whole organization and narrowed here, so no long list of ids goes to the database.
+  const inGroup = new Set(ids);
+  const messages = none ? [] : (await ctx.db.select({ personId: s.messages.personId, id: s.messages.id, direction: s.messages.direction, kind: s.messages.kind, status: s.messages.status, at: s.messages.at })
+    .from(s.messages).innerJoin(s.people, eq(s.people.id, s.messages.personId)).where(eq(s.people.orgId, staff.orgId)).orderBy(s.messages.id))
+    .filter((m) => m.personId !== null && inGroup.has(m.personId));
+  const visits = none ? [] : (await ctx.db.select({ visit: s.appointments }).from(s.appointments)
+    .innerJoin(s.people, eq(s.people.id, s.appointments.personId)).where(eq(s.people.orgId, staff.orgId)))
+    .map((r) => r.visit).filter((v) => inGroup.has(v.personId));
+  const withdrawals = none ? [] : (await ctx.db.select({ personId: s.consents.personId }).from(s.consents)
+    .innerJoin(s.people, eq(s.people.id, s.consents.personId)).where(and(eq(s.people.orgId, staff.orgId), eq(s.consents.kind, 'withdraw'))))
+    .filter((w) => inGroup.has(w.personId));
   const alerts = await ctx.db.select().from(s.alerts)
     .where(and(eq(s.alerts.orgId, staff.orgId), gte(s.alerts.createdAt, since), until ? lte(s.alerts.createdAt, until) : undefined));
 

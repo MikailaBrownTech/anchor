@@ -23,9 +23,10 @@ export async function needsAttention(ctx: Ctx, staff: Staff): Promise<AtRisk[]> 
     eq(s.people.orgId, staff.orgId), inArray(s.people.status, ['active', 'paused', 'unreachable']), isNull(s.people.anonymizedAt),
     isNull(s.people.deletionRequestedAt)));
   if (!people.length) return [];
-  const ids = people.map((p) => p.id);
+  // Joined on the organization rather than listing every person's id, so the query stays small however many people there are.
   const visits = await ctx.db.select({ personId: s.appointments.personId, status: s.appointments.status, startsAt: s.appointments.startsAt })
-    .from(s.appointments).where(and(inArray(s.appointments.personId, ids), ne(s.appointments.status, 'cancelled')));
+    .from(s.appointments).innerJoin(s.people, eq(s.people.id, s.appointments.personId))
+    .where(and(eq(s.people.orgId, staff.orgId), ne(s.appointments.status, 'cancelled')));
   const open = new Set((await ctx.db.select({ personId: s.alerts.personId }).from(s.alerts)
     .where(and(eq(s.alerts.orgId, staff.orgId), ne(s.alerts.status, 'closed')))).map((a) => a.personId));
 
