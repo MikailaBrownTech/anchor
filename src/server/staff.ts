@@ -165,6 +165,22 @@ export async function closeAlert(ctx: Ctx, staff: Staff, id: number, input: { ac
   await audit(ctx, staff, 'alert.close', row.person.id, `alert ${id}`);
 }
 
+/** Moves an alert's follow-up time. Its owner or a program manager can do it; the time must be in the future. */
+export async function setAlertDue(ctx: Ctx, staff: Staff, id: number, when: string) {
+  const row = await getAlert(ctx, staff, id);
+  if (!row) throw new UserError('Alert not found.');
+  if (row.alert.status === 'closed') throw new UserError('This alert is already closed.');
+  if (row.alert.ownerId !== staff.id && !canManage(staff) && row.alert.status !== 'open') throw new UserError('Only the person on it or a program manager can change this.');
+  const dueAt = parseWhen(ctx, when);
+  await ctx.db.update(s.alerts).set({ dueAt }).where(eq(s.alerts.id, id));
+  await audit(ctx, staff, 'alert.due', row.person.id, `alert ${id}`);
+}
+
+/** One-tap close for an alert that needs no note. Same permission as closing with a note. */
+export async function markDone(ctx: Ctx, staff: Staff, id: number) {
+  return closeAlert(ctx, staff, id, { action: 'Marked done.' });
+}
+
 /** The people an alert can be given to: this organization's staff who can sign in. */
 export async function assignableStaff(ctx: Ctx, staff: Staff) {
   return ctx.db.select({ id: s.staff.id, name: s.staff.name }).from(s.staff)

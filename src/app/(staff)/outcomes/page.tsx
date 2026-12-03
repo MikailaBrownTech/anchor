@@ -1,43 +1,66 @@
-import { BarChart3, BellRing, CalendarCheck, Clock, Info, LogOut, MessageCircleQuestion, MessageSquare, Users } from 'lucide-react';
+import { BarChart3, BellRing, CalendarCheck, Clock, Download, Info, LogOut, MessageCircleQuestion, MessageSquare, TrendingUp, Users } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { fmtWhen } from '@/lib/time';
-import { outcomes, PERIODS } from '@/server/outcomes';
+import { fmtWhen, localDateKey } from '@/lib/time';
+import { outcomes, parseRange, PERIODS, periodName, weeklyTrend } from '@/server/outcomes';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { canManage } from '@/server/staff';
 import { PrintButton } from '../../print-button';
 import { PageHead, Panel, Stat } from '../ui';
+import { WeekBars } from './week-bars';
 
 export const dynamic = 'force-dynamic';
 
 const share = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : '—');
-const periodName = (d: number) => (d ? `Last ${d} days` : 'All time');
 
-export default async function OutcomesPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
+export default async function OutcomesPage({ searchParams }: { searchParams: Promise<{ days?: string; from?: string; to?: string }> }) {
   const staff = await requireStaff();
   if (!canManage(staff)) redirect('/caseload');
-  const asked = Number((await searchParams).days ?? 30);
-  const days = (PERIODS as readonly number[]).includes(asked) ? asked : 30;
+  const q = await searchParams;
+  const range = parseRange(q.from, q.to);
+  const asked = Number(q.days ?? 30);
+  const days = range ? 0 : (PERIODS as readonly number[]).includes(asked) ? asked : 30;
   const ctx = getCtx();
-  const o = await outcomes(ctx, staff, days);
+  const [o, trend] = await Promise.all([outcomes(ctx, staff, days, range), weeklyTrend(ctx, staff)]);
   const max = Math.max(1, ...o.reasons.map((r) => r.count));
+  const badDates = !range && (q.from || q.to);
+  const today = localDateKey(ctx.now());
+  const exportLink = range ? `/outcomes/export?from=${range.from}&to=${range.to}` : `/outcomes/export?days=${days}`;
 
   return (
     <>
       <PageHead
         icon={BarChart3}
-        title={`Outcomes: ${periodName(days).toLowerCase()}`}
+        title={`Outcomes: ${periodName(days, range).toLowerCase()}`}
         sub={`People who joined in this period. Counts only, no names. Made ${fmtWhen(ctx.now())}.`}
       />
       <div className="noprint row filters">
         <span>
           {PERIODS.map((d) => (
-            <Link key={d} className={`pill ${d === days ? 'on' : ''}`} href={`/outcomes?days=${d}`} aria-current={d === days ? 'page' : undefined}>{periodName(d)}</Link>
+            <Link key={d} className={`pill ${!range && d === days ? 'on' : ''}`} href={`/outcomes?days=${d}`} aria-current={!range && d === days ? 'page' : undefined}>{periodName(d)}</Link>
           ))}
         </span>
-        <PrintButton label="Print or save as PDF" />
+        <span className="row">
+          <a className="btn alt small" href={exportLink}><Download aria-hidden size={16} /> Download spreadsheet</a>
+          <PrintButton label="Print or save as PDF" />
+        </span>
       </div>
+      <form className="noprint row filters" method="get" action="/outcomes">
+        <label>From <input type="date" name="from" defaultValue={range?.from ?? ''} max={today} required /></label>
+        <label>To <input type="date" name="to" defaultValue={range?.to ?? ''} max={today} required /></label>
+        <button className="alt small">Show these dates</button>
+        {badDates && <span role="alert" className="muted">Pick two dates, the first on or before the second, within one year.</span>}
+      </form>
+
+      <Panel icon={TrendingUp} title="The last 12 weeks">
+        <div className="cols three">
+          <WeekBars title="People joined" unit="joined" weeks={trend.map((w) => ({ start: w.start, value: w.joined }))} />
+          <WeekBars title="Treatment visits kept" unit="kept" weeks={trend.map((w) => ({ start: w.start, value: w.kept }))} />
+          <WeekBars title="Treatment visits missed" unit="missed" weeks={trend.map((w) => ({ start: w.start, value: w.missed }))} />
+        </div>
+        <p className="muted">These three are always the last 12 weeks, whatever dates are chosen above.</p>
+      </Panel>
 
       <div className="tiles featured">
         <Stat icon={CalendarCheck} label="First treatment visit kept within 7 days" value={share(o.keptWithin7, o.enrolled)} detail={`${o.keptWithin7} of ${o.enrolled} people`} />

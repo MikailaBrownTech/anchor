@@ -1,7 +1,8 @@
 // Sprint 3: outcome counts (FR-16, US-11, US-14 and the PRD's success metrics). Counts only, never names.
-import { and, eq, gte, inArray, isNotNull } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNotNull, lte } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { clevelandToUtc, staffedMsBetween } from '@/lib/hours';
+import { fmtDate } from '@/lib/time';
 import type { Ctx } from './ctx';
 import { audit, canManage, UserError, type Staff } from './staff';
 
@@ -12,17 +13,99 @@ const ASKS = ['appointment', 'booking', 'setup'];
 
 export type Outcomes = Awaited<ReturnType<typeof outcomes>>;
 
+/** A custom period: whole Cleveland days from the first to the last, both included. */
+export type Range = { since: Date; until: Date; from: string; to: string };
+
+/** Reads two YYYY-MM-DD dates. Returns null unless both are real dates in order, within a year of each other. */
+export function parseRange(from: unknown, to: unknown): Range | null {
+  const part = (v: unknown) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v ?? ''));
+    if (!m) return null;
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const check = new Date(Date.UTC(y, mo - 1, d));
+    return check.getUTCFullYear() === y && check.getUTCMonth() === mo - 1 && check.getUTCDate() === d ? { y, mo, d } : null;
+  };
+  const a = part(from);
+  const b = part(to);
+  if (!a || !b) return null;
+  const since = clevelandToUtc(a.y, a.mo, a.d, 0, 0);
+  const until = new Date(clevelandToUtc(b.y, b.mo, b.d + 1, 0, 0).getTime() - 1);
+  if (until < since || until.getTime() - since.getTime() > 366 * DAY) return null;
+  return { since, until, from: String(from), to: String(to) };
+}
+
+export const periodName = (days: number, range?: Range | null) =>
+  range ? `${fmtDate(range.since)} to ${fmtDate(range.until)}` : days ? `Last ${days} days` : 'All time';
+
+const WEEKS = 12;
+
+/** Counts for each of the last twelve weeks (seven days each, ending now). Counts only, never names. */
+export async function weeklyTrend(ctx: Ctx, staff: Staff) {
+  if (!canManage(staff)) throw new UserError('Only a program manager can see outcomes.');
+  const now = ctx.now().getTime();
+  const first = now - WEEKS * 7 * DAY;
+  const joined = await ctx.db.select({ at: s.people.activatedAt }).from(s.people)
+    .where(and(eq(s.people.orgId, staff.orgId), isNotNull(s.people.activatedAt), gte(s.people.activatedAt, new Date(first))));
+  const visits = await ctx.db.select({ at: s.appointments.startsAt, status: s.appointments.status }).from(s.appointments)
+    .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
+    .where(and(eq(s.people.orgId, staff.orgId), eq(s.appointments.kind, 'treatment'), gte(s.appointments.startsAt, new Date(first)), lte(s.appointments.startsAt, new Date(now))));
+  return Array.from({ length: WEEKS }, (_, i) => {
+    const from = first + i * 7 * DAY;
+    const inWeek = (d: Date | null) => !!d && d.getTime() >= from && d.getTime() < from + 7 * DAY;
+    return {
+      start: new Date(from),
+      joined: joined.filter((p) => inWeek(p.at)).length,
+      kept: visits.filter((v) => v.status === 'kept' && inWeek(v.at)).length,
+      missed: visits.filter((v) => v.status === 'missed' && inWeek(v.at)).length,
+    };
+  });
+}
+
+const cell = (v: string | number) => {
+  const t = String(v);
+  // A cell starting with = + - @ can run as a formula in a spreadsheet, so it is made plain text.
+  const safe = /^[=+\-@]/.test(t) ? `'${t}` : t;
+  return /[",\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+};
+
+/** The outcome figures and the weekly trend as a spreadsheet file. Counts only. */
+export function outcomesCsv(o: Outcomes, trend: Awaited<ReturnType<typeof weeklyTrend>>, madeAt: Date) {
+  const share = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : '');
+  const rows: (string | number)[][] = [
+    ['Anchor outcomes'], ['Period', periodName(o.days, o.range)], ['Made', madeAt.toISOString()], [],
+    ['Measure', 'Count', 'Out of', 'Share'],
+    ['First treatment visit kept within 7 days', o.keptWithin7, o.enrolled, share(o.keptWithin7, o.enrolled)],
+    ['Joined', o.enrolled],
+    ['Replied at least once', o.replied, o.enrolled, share(o.replied, o.enrolled)],
+    ['Questions answered, first 7 days', o.answered, o.asked, share(o.answered, o.asked)],
+    ['Alerts acted on by due time', o.alertsOnTime, o.alertsTimed, share(o.alertsOnTime, o.alertsTimed)],
+    ['Alerts raised', o.alertsRaised],
+    ['Median staffed minutes to act', o.medianStaffedMinutes ?? ''],
+    ['Texted STOP or withdrew', o.optedOut, o.enrolled, share(o.optedOut, o.enrolled)],
+    ['Counted as kept on the person\'s own reply only', o.keptBySelfReport],
+    ['Treatment visits with no outcome recorded', o.unrecorded],
+    ['Missed treatment visits', o.missedTotal],
+    ...o.reasons.map((r) => [`Missed: ${r.reason}`, r.count]),
+    ['Missed with no reason recorded', o.missedNoReason],
+    [], ['Week starting', 'Joined', 'Treatment visits kept', 'Treatment visits missed'],
+    ...trend.map((w) => [fmtDate(w.start), w.joined, w.kept, w.missed]),
+  ];
+  return `${rows.map((r) => r.map(cell).join(',')).join('\r\n')}\r\n`;
+}
+
 /**
  * The group counted is everyone who joined (was activated) in the period.
  * "First visit kept within 7 days" counts from the release date when staff recorded one, else from the join date.
  */
-export async function outcomes(ctx: Ctx, staff: Staff, days = 0) {
+export async function outcomes(ctx: Ctx, staff: Staff, days = 0, range?: Range | null) {
   if (!canManage(staff)) throw new UserError('Only a program manager can see outcomes.');
   const now = ctx.now().getTime();
-  const since = new Date(days ? now - days * DAY : 0);
+  const since = range ? range.since : new Date(days ? now - days * DAY : 0);
+  const until = range?.until;
   const [org] = await ctx.db.select().from(s.orgs).where(eq(s.orgs.id, staff.orgId));
   const people = await ctx.db.select({ id: s.people.id, activatedAt: s.people.activatedAt, releasedOn: s.people.releasedOn }).from(s.people)
-    .where(and(eq(s.people.orgId, staff.orgId), isNotNull(s.people.activatedAt), gte(s.people.activatedAt, since)));
+    .where(and(eq(s.people.orgId, staff.orgId), isNotNull(s.people.activatedAt), gte(s.people.activatedAt, since),
+      until ? lte(s.people.activatedAt, until) : undefined));
   const ids = people.map((p) => p.id);
   const none = ids.length === 0;
 
@@ -32,7 +115,7 @@ export async function outcomes(ctx: Ctx, staff: Staff, days = 0) {
   const withdrawals = none ? [] : await ctx.db.select({ personId: s.consents.personId }).from(s.consents)
     .where(and(inArray(s.consents.personId, ids), eq(s.consents.kind, 'withdraw')));
   const alerts = await ctx.db.select().from(s.alerts)
-    .where(and(eq(s.alerts.orgId, staff.orgId), gte(s.alerts.createdAt, since)));
+    .where(and(eq(s.alerts.orgId, staff.orgId), gte(s.alerts.createdAt, since), until ? lte(s.alerts.createdAt, until) : undefined));
 
   let replied = 0;
   let asked = 0;
@@ -90,9 +173,10 @@ export async function outcomes(ctx: Ctx, staff: Staff, days = 0) {
   const mid = Math.floor(waits.length / 2);
   const medianStaffedMinutes = waits.length ? Math.round(waits.length % 2 ? waits[mid] : (waits[mid - 1] + waits[mid]) / 2) : null;
 
-  await audit(ctx, staff, 'view.outcomes', null, days ? `last ${days} days` : 'all time');
+  await audit(ctx, staff, 'view.outcomes', null, range ? 'custom dates' : days ? `last ${days} days` : 'all time');
   return {
     days,
+    range: range ?? null,
     enrolled: people.length,
     replied,
     asked,

@@ -1,15 +1,19 @@
 import Link from 'next/link';
 import {
-  AlarmClock, Bell, CalendarDays, Inbox, LayoutDashboard, MessageSquare, QrCode, UserPlus, Users, Zap,
+  AlarmClock, BarChart3, Bell, CalendarDays, HeartHandshake, Inbox, ListChecks, LayoutDashboard, Mail, MessageSquare, QrCode, UserPlus, Users, Zap,
 } from 'lucide-react';
 import { isOpen } from '@/lib/hours';
 import { fmtDate, fmtTime, fmtWhen, greeting } from '@/lib/time';
 import * as s from '@/db/schema';
 import { eq } from 'drizzle-orm';
+import { needsAttention } from '@/server/at-risk';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
-import { audit, caseload, listAlerts, todaysVisits } from '@/server/staff';
+import { audit, canManage, caseload, listAlerts, todaysVisits } from '@/server/staff';
+import { weeklySummary } from '@/server/summary';
+import { todoList } from '@/server/todo';
 import { sweep } from '@/server/sweep';
+import { reachOutTo, setEmailAlertsAction } from '../actions';
 import { FilterList } from '../filter-list';
 import { ALERT_LABEL, AlertIcon, AlertTags, cap, isOverdue, Message, ownerText, PageHead, Panel, PriorityTag, Stat, StatusTag, type Flash } from '../ui';
 
@@ -19,7 +23,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const staff = await requireStaff();
   const ctx = getCtx();
   await sweep(ctx, staff.orgId); // timed alerts are brought up to date whenever the list is opened
-  const [alerts, rows, today, [org]] = await Promise.all([
+  const [todos, slipping, week, alerts, rows, today, [org]] = await Promise.all([
+    todoList(ctx, staff),
+    needsAttention(ctx, staff),
+    canManage(staff) ? weeklySummary(ctx, staff) : null,
     listAlerts(ctx, staff),
     caseload(ctx, staff),
     todaysVisits(ctx, staff),
@@ -27,7 +34,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   ]);
   await audit(ctx, staff, 'view.caseload');
   const q = await searchParams;
-  const show = q.show === 'overdue' || q.show === 'unclaimed' ? q.show : 'all';
+  const show = ['overdue', 'unclaimed', 'mine', 'high', 'unassigned'].includes(q.show ?? '') ? q.show! : 'all';
   const now = ctx.now();
   const overdue = alerts.filter((a) => isOverdue(a.alert, now)).length;
   const unclaimed = alerts.filter((a) => a.alert.status === 'open').length;
@@ -42,25 +49,101 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <div className="tiles">
         <Link href="/caseload"><Stat icon={Bell} label="Open alerts" value={alerts.length} /></Link>
-        <Link href="/caseload?show=overdue"><Stat icon={AlarmClock} label="Overdue" value={overdue} tone={overdue ? 'hot' : ''} /></Link>
-        <Link href="/caseload?show=unclaimed"><Stat icon={Inbox} label="Not started" value={unclaimed} tone={unclaimed ? 'warn' : ''} /></Link>
+        <Link href="/caseload?show=overdue#alerts"><Stat icon={AlarmClock} label="Overdue" value={overdue} tone={overdue ? 'hot' : ''} /></Link>
+        <Link href="/caseload?show=unclaimed#alerts"><Stat icon={Inbox} label="Not started" value={unclaimed} tone={unclaimed ? 'warn' : ''} /></Link>
         <Link href="/people"><Stat icon={Users} label="People" value={rows.length} /></Link>
       </div>
 
       <div className="cols dash">
-        <Panel icon={Bell} title={`People who need attention (${alerts.length})`}>
+        <div>
+        <Panel icon={ListChecks} title={`To do today (${todos.length})`}>
+          {todos.length === 0 && <p className="muted">Nothing is waiting. Nice work.</p>}
+          <ul className="todo">
+            {todos.slice(0, 8).map((t) => (
+              <li key={t.id}>
+                <Link href={t.href}>{t.label}</Link>
+                {t.urgent && <span className="tag hot">Urgent</span>}
+                {t.detail && <span className="muted">{t.detail}</span>}
+              </li>
+            ))}
+          </ul>
+          {todos.length > 8 && (
+            <details>
+              <summary>Show {todos.length - 8} more</summary>
+              <ul className="todo">
+                {todos.slice(8).map((t) => (
+                  <li key={t.id}><Link href={t.href}>{t.label}</Link>{t.detail && <span className="muted">{t.detail}</span>}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </Panel>
+
+        {week && (
+          <Panel icon={BarChart3} title="The last 7 days" action={<Link href="/outcomes?days=7">Outcomes</Link>}>
+            <dl className="week">
+              <div><dt>Joined</dt><dd>{week.joined}</dd></div>
+              <div><dt>Treatment visits kept</dt><dd>{week.kept}</dd></div>
+              <div><dt>Treatment visits missed</dt><dd>{week.missed}</dd></div>
+              <div><dt>Self-reported, to check</dt><dd>{week.unchecked}</dd></div>
+              <div><dt>Alerts raised</dt><dd>{week.raised}</dd></div>
+              <div><dt>Closed by staff</dt><dd>{week.closedByStaff}</dd></div>
+              <div><dt>Closed automatically</dt><dd>{week.closedAutomatically}</dd></div>
+              <div><dt>Check-ins sent</dt><dd>{week.checkIns}</dd></div>
+              <div><dt>Asked for support</dt><dd>{week.askedForSupport}</dd></div>
+            </dl>
+            <p className="muted">
+              Open now: {week.openNow} ({week.overdueNow} overdue).
+              {week.load.map((m) => ` ${m.name}: ${m.open}.`).join('')}
+              {week.unassigned > 0 ? ` Unassigned: ${week.unassigned}.` : ''}
+            </p>
+          </Panel>
+        )}
+
+        {slipping.length > 0 && (
+          <Panel id="attention" icon={HeartHandshake} title={`May be slipping away (${slipping.length})`}>
+            <p className="muted">No alert is open for these people. Reaching out takes one tap.</p>
+            <ul className="todo">
+              {slipping.slice(0, 6).map(({ person, reasons, canReach }) => (
+                <li key={person.id}>
+                  <Link href={`/people/${person.id}`}><b>{person.name}</b></Link>
+                  <span className="muted grow">{reasons.join('. ')}</span>
+                  {canReach && (
+                    <form action={reachOutTo}>
+                      <input type="hidden" name="personId" value={person.id} />
+                      <button className="alt small">{person.phone ? 'Offer a time (messages them)' : 'Reach out (emails them)'}</button>
+                    </form>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {slipping.length > 6 && (
+              <details>
+                <summary>Show {slipping.length - 6} more</summary>
+                <ul className="todo">
+                  {slipping.slice(6).map(({ person, reasons }) => (
+                    <li key={person.id}><Link href={`/people/${person.id}`}><b>{person.name}</b></Link><span className="muted">{reasons.join('. ')}</span></li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </Panel>
+        )}
+
+        <Panel id="alerts" icon={Bell} title={`People who need attention (${alerts.length})`}>
           <FilterList
             key={show}
             initial={show}
             label="Search alerts by name, phone or type"
             empty="No open alerts."
-            filters={[{ id: 'mine', label: 'Mine' }, { id: 'high', label: 'High priority' }, { id: 'unclaimed', label: 'Not started' }, { id: 'overdue', label: 'Overdue' }]}
+            filters={[{ id: 'mine', label: 'Mine' }, { id: 'unassigned', label: 'Unassigned' }, { id: 'high', label: 'High priority' }, { id: 'unclaimed', label: 'Not started' }, { id: 'overdue', label: 'Overdue' }]}
             columns={['Priority', 'Alert', 'Person', 'Owner', 'Follow up by', '']}
             items={alerts.map(({ alert, personName, personPhone, ownerName, priority }) => ({
               id: alert.id,
               search: `${personName} ${personPhone ?? ''} ${ALERT_LABEL[alert.kind] ?? alert.kind}`,
               tags: [
                 ...(alert.ownerId === staff.id ? ['mine'] : []),
+                ...(alert.ownerId === null ? ['unassigned'] : []),
                 ...(priority === 'High' ? ['high'] : []),
                 ...(alert.status === 'open' ? ['unclaimed'] : []),
                 ...(isOverdue(alert, now) ? ['overdue'] : []),
@@ -88,12 +171,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             }))}
           />
         </Panel>
+        </div>
 
         <div>
           <Panel icon={Zap} title="Quick actions">
             <p><Link className="btn alt wide" href="/people/new"><UserPlus aria-hidden size={18} /> Add a person</Link></p>
             <p><Link className="btn alt wide" href="/cards"><QrCode aria-hidden size={18} /> Print release cards</Link></p>
             <p><Link className="btn alt wide" href="/templates"><MessageSquare aria-hidden size={18} /> Text messages</Link></p>
+          </Panel>
+
+          <Panel icon={Mail} title="Email alerts">
+            <form action={setEmailAlertsAction}>
+              <p className="muted">
+                {staff.notifyEmail
+                  ? 'You get an email when a high priority alert arrives, and a short summary each staffed morning. The emails have no names.'
+                  : 'Off. You will not be emailed about urgent alerts.'}
+              </p>
+              <input type="hidden" name="on" value={staff.notifyEmail ? 'no' : 'yes'} />
+              <button className="alt small">{staff.notifyEmail ? 'Turn off' : 'Turn on'}</button>
+            </form>
           </Panel>
 
           <Panel icon={CalendarDays} title={`Today's visits (${today.length})`}>

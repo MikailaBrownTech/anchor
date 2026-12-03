@@ -34,6 +34,8 @@ export const staff = pgTable('staff', {
   email: text('email').notNull().unique(),
   role: staffRole('role').notNull(),
   authUserId: text('auth_user_id').unique(), // Supabase Auth user id. Null until linked; unlinked staff cannot sign in.
+  notifyEmail: boolean('notify_email').notNull().default(true), // emails about urgent alerts and a morning summary
+  lastDigestOn: text('last_digest_on'), // Cleveland date of the last morning summary, so it goes once a day
   createdAt: at('created_at'),
 });
 
@@ -51,6 +53,8 @@ export const people = pgTable(
     backupContact: text('backup_contact'),
     notes: text('notes').notNull().default(''), // non-clinical only
     missedReplies: integer('missed_replies').notNull().default(0),
+    checkInsSent: integer('check_ins_sent').notNull().default(0), // the highest week already checked in on
+    lastCheckInAt: timestamp('last_check_in_at', { withTimezone: true }), // cleared once answered
     // Release date from jail, entered by staff. Used only to measure "first visit within 7 days of release".
     releasedOn: date('released_on'),
     deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }), // remove within 30 days
@@ -100,6 +104,7 @@ export const appointments = pgTable('appointments', {
   remindedTodayAt: timestamp('reminded_today_at', { withTimezone: true }),
   askedAttendanceAt: timestamp('asked_attendance_at', { withTimezone: true }),
   selfReported: boolean('self_reported').notNull().default(false), // kept or missed by the person's own reply, not checked by staff
+  followedUpAt: timestamp('followed_up_at', { withTimezone: true }), // set once the "we missed you" message was handled
 });
 
 export const messages = pgTable(
@@ -139,6 +144,8 @@ export const alerts = pgTable(
     claimedAt: timestamp('claimed_at', { withTimezone: true }),
     closedAt: timestamp('closed_at', { withTimezone: true }),
     autoClosed: boolean('auto_closed').notNull().default(false), // closed by the app, so not counted as staff response
+    notifiedAt: timestamp('notified_at', { withTimezone: true }), // staff were emailed that this alert is urgent
+    escalationNotifiedAt: timestamp('escalation_notified_at', { withTimezone: true }), // managers were emailed that it sat unstarted
   },
   (t) => [index('alerts_org_status_idx').on(t.orgId, t.status)],
 );

@@ -13,7 +13,7 @@ const bubble = (out: boolean) => ({
   background: out ? '#dbe7f7' : '#e3e3e8', marginLeft: out ? 0 : 'auto',
 });
 
-export default async function Simulator({ searchParams }: { searchParams: Promise<{ phone?: string; to?: string }> }) {
+export default async function Simulator({ searchParams }: { searchParams: Promise<{ phone?: string; to?: string; note?: string }> }) {
   if (process.env.NODE_ENV === 'production') notFound();
   const q = await searchParams;
   const orgs = await db.select().from(s.orgs).orderBy(asc(s.orgs.id));
@@ -45,6 +45,20 @@ export default async function Simulator({ searchParams }: { searchParams: Promis
       <DeleteEnrollmentButton phone={phone} to={to} />
       <p style={{ color: '#566873', fontSize: '.9rem' }}>
         Reset texts clears only this thread. Enrollment, consent, appointments and alerts stay. Delete enrollment removes everything for this number.
+      </p>
+      <h2>Skip ahead</h2>
+      <form method="post" action="/sim/skip">
+        <input type="hidden" name="phone" value={phone} />
+        <input type="hidden" name="to" value={to} />
+        {[3, 24, 48].map((h) => (
+          <button key={h} name="hours" value={h} style={{ font: 'inherit', padding: '10px 14px', marginRight: 8, background: '#fff', color: '#14202b', border: '2px solid #14202b', borderRadius: 8 }}>
+            {h === 3 ? '3 hours' : `${h / 24} day${h === 24 ? '' : 's'}`} later
+          </button>
+        ))}
+      </form>
+      {q.note && <p><b>{q.note}</b></p>}
+      <p style={{ color: '#566873', fontSize: '.9rem' }}>
+        Pretends time passed for this person, then runs the background jobs once so reminders, &quot;did you make it&quot;, check-ins and follow-ups can fire. Automatic texts go only 8 AM to 7 PM Cleveland time. It moves this person&apos;s dates, so it cannot be undone.
       </p>
       <h2>Thread</h2>
       <div style={{ background: '#fff', border: '1px solid #d5dee3', borderRadius: 10, padding: 14 }}>

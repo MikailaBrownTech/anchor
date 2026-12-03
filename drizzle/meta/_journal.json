@@ -71,6 +71,20 @@
       "when": 1796142189698,
       "tag": "0009_yummy_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796143393259,
+      "tag": "0010_robust_ares",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796221249701,
+      "tag": "0011_dark_richard_fisk",
+      "breakpoints": true
     }
   ]
 }

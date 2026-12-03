@@ -7,17 +7,21 @@ import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
 import { readEmailToken } from './email';
 import {
-  activate, answerAttendance, attendanceVisit, autoClose, createAlert, nextAppointment, requestRide, sendText, staffLine, T, withdraw,
+  activate, answerAttendance, attendanceVisit, autoClose, checkInReason, createAlert, nextAppointment, requestRide, sendText, staffLine, T, withdraw,
 } from './messaging';
 import { planUrl } from './plan-token';
 
-export const EMAIL_ACTIONS = ['join', 'confirm', 'ride', 'help', 'yes', 'no', 'stop', 'wrong'] as const;
+export const EMAIL_ACTIONS = ['join', 'confirm', 'ride', 'help', 'yes', 'no', 'good', 'hard', 'urgent', 'stop', 'wrong'] as const;
 export type EmailAction = (typeof EMAIL_ACTIONS)[number];
 
 const PRESSED: Record<EmailAction, string> = {
   join: 'Pressed: Join', confirm: 'Pressed: I will be there', ride: 'Pressed: I need a ride', help: 'Pressed: I need help',
-  yes: 'Pressed: Yes, I made it', no: 'Pressed: No, I did not make it', stop: 'Pressed: Stop emails', wrong: 'Pressed: Not for me',
+  yes: 'Pressed: Yes, I made it', no: 'Pressed: No, I did not make it',
+  good: 'Pressed: Things are OK', hard: 'Pressed: Things are hard', urgent: 'Pressed: I need help now', stop: 'Pressed: Stop emails', wrong: 'Pressed: Not for me',
 };
+
+/** A check-in can be answered for a week. */
+const checkInOpen = (ctx: Ctx, sent: Date | null) => !!sent && ctx.now().getTime() - sent.getTime() <= 7 * 86_400_000;
 
 export async function emailPage(ctx: Ctx, token: string) {
   const person = await readEmailToken(ctx, token);
@@ -30,6 +34,7 @@ export async function emailPage(ctx: Ctx, token: string) {
     status: person.status,
     joined,
     canJoin: !joined && !person.deletionRequestedAt,
+    checkingIn: joined && checkInOpen(ctx, person.lastCheckInAt),
     staff: staffLine(org, ctx.now()),
     next: next ? { startsAt: next.startsAt, byPhone: next.place === PHONE_PLACE } : null,
     asking: asking?.status === 'scheduled' ? { startsAt: asking.startsAt } : null,
@@ -85,6 +90,13 @@ export async function emailAction(ctx: Ctx, token: string, action: EmailAction):
 
   switch (action) {
     case 'confirm':
+      return true;
+    case 'good':
+    case 'hard':
+    case 'urgent':
+      if (!checkInOpen(ctx, person.lastCheckInAt)) return false;
+      await ctx.db.update(s.people).set({ lastCheckInAt: null }).where(eq(s.people.id, person.id));
+      if (action !== 'good') await createAlert(ctx, person, 'help', checkInReason(action === 'urgent' ? '3' : '2'));
       return true;
     case 'ride':
       await requestRide(ctx, person);

@@ -15,6 +15,9 @@ const DONE: Record<string, string> = {
   help: 'We got your request for help. A person will contact you.',
   yes: 'Glad you made it.',
   no: 'Thanks for telling us. A person will contact you to set a new time.',
+  good: 'Glad to hear it.',
+  hard: 'Thank you for telling us. A person will contact you.',
+  urgent: 'We got your message. If you cannot wait, call 911 or 988 now.',
   stop: 'These emails have stopped.',
 };
 
@@ -23,7 +26,7 @@ export default async function EmailLinkPage({ params, searchParams }: { params: 
   const { done } = await searchParams;
   const data = await emailPage(getCtx(), token);
   if (!data) notFound();
-  const { status, joined, canJoin, next, asking, planUrl, staff } = data;
+  const { status, joined, canJoin, checkingIn, next, asking, planUrl, staff } = data;
   const button = (action: EmailAction, label: string, alt = false) => (
     <form method="post" action={`/e/${token}/${action}`}><button className={`btn wide ${alt ? 'alt' : ''}`}>{label}</button></form>
   );
@@ -56,6 +59,14 @@ export default async function EmailLinkPage({ params, searchParams }: { params: 
               <p className="when">{fmtWhen(asking.startsAt)}</p>
               {button('yes', 'Yes, I made it')}
               {button('no', 'No, I did not', true)}
+            </div>
+          )}
+          {checkingIn && (
+            <div className="card">
+              <h2>How are things going?</h2>
+              {button('good', 'Things are OK')}
+              {button('hard', 'Things are hard', true)}
+              {button('urgent', 'I need help now', true)}
             </div>
           )}
           {next ? (

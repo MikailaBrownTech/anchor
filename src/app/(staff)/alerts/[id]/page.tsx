@@ -3,10 +3,11 @@ import { notFound } from 'next/navigation';
 import { Bell, CalendarDays, CircleCheck, FileText, History, UserRound } from 'lucide-react';
 import { fmtPhone } from '@/lib/phone';
 import { fmtWhen } from '@/lib/time';
+import { actionsFor } from '@/server/quick-actions';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { alertContext, assignableStaff, audit, canManage, FAILURE_REASONS, getAlert, listAlerts } from '@/server/staff';
-import { assignAlert, claimAlert, closeAlert } from '../../actions';
+import { assignAlert, changeDue, claimAlert, closeAlert, markAlertDone, runQuickAction } from '../../actions';
 import { FilterList } from '../../filter-list';
 import { ALERT_LABEL, AlertIcon, AlertTags, Avatar, cap, Message, ownerText, Panel, PriorityTag, StatusTag, type Flash } from '../../ui';
 
@@ -28,6 +29,8 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
   await audit(ctx, staff, 'view.alert', person.id, `alert ${alert.id}`);
   const mayClose = alert.status !== 'closed' && (alert.ownerId === staff.id || canManage(staff));
   const now = ctx.now();
+  // Offered when this person could act: nobody has started, or it is theirs, or they manage the program.
+  const quick = alert.status !== 'closed' && (alert.status === 'open' || mayClose) ? actionsFor(alert.kind) : [];
   const next = context?.next;
 
   // Everything that happened around this alert, oldest first.
@@ -125,6 +128,19 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
 
         <section className="card accent">
           <div className="panelhead"><h2><CircleCheck aria-hidden size={20} /> {alert.status === 'closed' ? 'Resolved' : 'Resolve this alert'}</h2></div>
+          {alert.status !== 'closed' && alert.action && <p><b>Last step:</b> {alert.action}</p>}
+          {quick.length > 0 && (
+            <form action={runQuickAction}>
+              <input type="hidden" name="alertId" value={alert.id} />
+              <h3>One tap</h3>
+              {quick.map((q) => (
+                <p key={q.key}>
+                  <button className="wide alt" name="quick" value={q.key}>{q.label}{q.texts ? ' (messages them)' : ''}</button>
+                </p>
+              ))}
+              {quick.some((q) => q.key === 'no_answer') && <p className="muted">&quot;No answer&quot; keeps the alert open.</p>}
+            </form>
+          )}
           {alert.status === 'open' && (
             <form action={claimAlert}>
               <input type="hidden" name="alertId" value={alert.id} />
@@ -153,6 +169,20 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
                 </select>
               </label>
               <p><button className="wide">Save and close</button></p>
+            </form>
+          )}
+          {mayClose && (
+            <form action={markAlertDone}>
+              <input type="hidden" name="alertId" value={alert.id} />
+              <p><button className="alt wide">Mark done (no note)</button></p>
+            </form>
+          )}
+          {alert.status !== 'closed' && (mayClose || alert.status === 'open') && (
+            <form action={changeDue}>
+              <input type="hidden" name="alertId" value={alert.id} />
+              <label>Follow up by<input type="datetime-local" name="when" required /></label>
+              <p className="muted">Cleveland time. The alert stays open.</p>
+              <p><button className="alt wide">Change follow-up time</button></p>
             </form>
           )}
           {alert.status === 'claimed' && !mayClose && <p>{ownerName} is working on this.</p>}

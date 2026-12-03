@@ -74,6 +74,12 @@ The sweep never sends texts.
 - **Visit reminders:** the day before and the same day. Phone calls get their own wording.
 - **"Did you make it?"** two hours after an in-person visit. YES or NO records it as self-reported; staff can confirm or correct it. NO raises an alert and offers a time with a case manager. Staff are asked to record the outcome only after a day without an answer.
 - **Assignment:** a new alert goes to the case manager with the fewest open alerts (only accounts that can sign in). It stays "not started" until someone says they are on it, and still escalates. Program managers can reassign.
+- **Weekly check-ins:** one a week for the first four weeks after joining, only while staff are open and not within 12 hours of another message. Replies 2 or 3 raise a high-priority alert. An unanswered check-in raises nothing.
+- **One-tap actions** on an alert (`src/server/quick-actions.ts`): bus pass or ride arranged and "no answer" also send an approved message; "no answer" keeps the alert open.
+- **To-do list** on the dashboard, worked out from the records, and a **last 7 days** summary for managers.
+- **After a missed visit:** the next morning (at least 18 hours later, within 3 days), a text or email offers a new time. Skipped when the person said they missed it themselves, another visit is booked, or staff are already working with them.
+- **Emails to staff** (`src/server/staff-email.ts`): a high-priority alert goes to its owner, or to everyone who can sign in if it has none. Managers hear about alerts nobody started in an hour of staffed time. Each staffed morning, a count of what is on their list. No names or reasons, only links. Each person can turn them off on the dashboard.
+- **May be slipping away:** people with no open alert who missed a visit with nothing booked, joined with no visit, or stopped answering. One tap offers a time by text, or sends "we tried to reach you" by email, never twice within 4 hours.
 - **Priority:** fixed rules in `src/lib/priority.ts`.
 - **Auto-close:** "No reply" closes when the person replies. Alerts the app closes are left out of response-time figures.
 
@@ -127,8 +133,10 @@ Run `npm test` from a terminal whose path uses an uppercase drive letter (`D:\..
 - **Sprint 6, new staff look: done.** Sidebar, dashboard, people list, tabbed records, side-by-side screens, search and filters.
 - **Sprint 7, less chasing: done.** Reminders, attendance question, alert assignment and priority, auto-close.
 - **Sprint 8, email: done.** Join by email, visit updates and reminders, buttons instead of replies. Plan pages no longer show the visit type, and messages say "our team".
+- **Sprint 9, faster follow-up: done.** Weekly check-ins, one-tap actions, daily to-do list, weekly manager summary.
 - **Before any real pilot:** legal review (consent wording, privacy, retention periods), tested backups (NFR-13), incident response plan (NFR-17), accessibility check (NFR-5), real SMS vendor and carrier registration.
-- Later, to be planned: suggested rewording, free-form staff messages, outcome trend chart with date filters and export, organization and program filters, editing an alert's owner or due time, mark-as-done and keep-open.
+- **Sprint 10, staying ahead: done.** Staff emails, follow-up after a missed visit, "may be slipping away" list, outcomes date range, 12-week charts and spreadsheet download.
+- Later, to be planned: suggested rewording, free-form staff messages, organization and program filters, editing an alert's due time, mark-as-done and keep-open.
 - Later: visit reminders, resource search, Spanish templates, referral network.
 
 ## Known gaps
