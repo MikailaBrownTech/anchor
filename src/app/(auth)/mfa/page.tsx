@@ -3,6 +3,7 @@ import { authState } from '@/server/session';
 import { VerifyForm } from '../forms';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30; // seconds: fail soon rather than hang for minutes
 
 export default async function MfaPage() {
   const state = await authState();

@@ -6,6 +6,7 @@ import { db } from '@/db/client';
 import * as s from '@/db/schema';
 import { supabaseEnv } from '@/lib/supabase/env';
 import { supabaseServer } from '@/lib/supabase/server';
+import { withTimeout } from '@/lib/timeout';
 import { decide, inView, VIEW_COOKIE, type AuthState } from './authz';
 
 /** Reads the current sign-in. getUser() asks Supabase to verify the token, so a forged cookie fails. */
@@ -13,10 +14,10 @@ export const authState = cache(async (): Promise<AuthState> => {
   const out: AuthState = { signedIn: false, staff: null, level: null, hasFactor: false };
   if (!supabaseEnv()) return out;
   const supabase = await supabaseServer();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user } } = await withTimeout('auth: getUser', supabase.auth.getUser());
   if (!user) return out;
-  const [staff] = await db.select().from(s.staff).where(eq(s.staff.authUserId, user.id));
-  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  const [staff] = await withTimeout('auth: staff lookup', db.select().from(s.staff).where(eq(s.staff.authUserId, user.id)));
+  const { data: aal } = await withTimeout('auth: assurance level', supabase.auth.mfa.getAuthenticatorAssuranceLevel());
   return {
     signedIn: true,
     staff: staff ?? null,

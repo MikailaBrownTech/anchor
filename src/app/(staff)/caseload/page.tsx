@@ -19,6 +19,7 @@ import { FilterList } from '../filter-list';
 import { ALERT_LABEL, AlertIcon, AlertTags, cap, isOverdue, Message, ownerText, PageHead, Panel, PriorityTag, Stat, StatusTag, type Flash } from '../ui';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30; // seconds: fail soon rather than hang for minutes
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<Flash & { show?: string }> }) {
   const staff = await requireStaff();

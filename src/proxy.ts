@@ -3,12 +3,14 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { COOKIE_SECURITY, supabaseEnv } from '@/lib/supabase/env';
+import { fetchWithTimeout, withTimeout } from '@/lib/timeout';
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const env = supabaseEnv();
   if (!env) return response;
   const supabase = createServerClient(env.url, env.key, {
+    global: { fetch: fetchWithTimeout() },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (list) => {
@@ -18,7 +20,11 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  await supabase.auth.getUser();
+  try {
+    await withTimeout('proxy: refresh sign-in', supabase.auth.getUser());
+  } catch (e) {
+    console.error('[anchor]', (e as Error).message); // carry on: the page itself checks the sign-in again
+  }
   return response;
 }
 

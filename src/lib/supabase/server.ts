@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { fetchWithTimeout } from '../timeout';
 import { COOKIE_SECURITY, supabaseEnv } from './env';
 
 /** Supabase client used only for staff sign-in. Data goes through Drizzle, not through this client. */
@@ -8,6 +9,7 @@ export async function supabaseServer() {
   if (!env) throw new Error('Supabase Auth is not configured. Add the URL and publishable key to .env.');
   const store = await cookies();
   return createServerClient(env.url, env.key, {
+    global: { fetch: fetchWithTimeout() },
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
