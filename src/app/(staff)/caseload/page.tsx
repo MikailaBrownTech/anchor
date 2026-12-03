@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import {
-  AlarmClock, BarChart3, Bell, CalendarDays, HeartHandshake, Inbox, ListChecks, LayoutDashboard, Mail, MessageSquare, QrCode, UserPlus, Users, Zap,
+  AlarmClock, BarChart3, Bell, CalendarDays, HeartHandshake, Inbox, ListChecks, LayoutDashboard, Mail, MessageSquare, QrCode, Smartphone, UserPlus, Users, Zap,
 } from 'lucide-react';
 import { isOpen } from '@/lib/hours';
+import { simEnabled } from '@/lib/sim';
 import { fmtDate, fmtTime, fmtWhen, greeting } from '@/lib/time';
 import * as s from '@/db/schema';
 import { eq } from 'drizzle-orm';
@@ -178,6 +179,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             <p><Link className="btn alt wide" href="/people/new"><UserPlus aria-hidden size={18} /> Add a person</Link></p>
             <p><Link className="btn alt wide" href="/cards"><QrCode aria-hidden size={18} /> Print release cards</Link></p>
             <p><Link className="btn alt wide" href="/templates"><MessageSquare aria-hidden size={18} /> Text messages</Link></p>
+            {simEnabled() && <p><Link className="btn alt wide" href="/sim"><Smartphone aria-hidden size={18} /> Phone simulator (demo)</Link></p>}
           </Panel>
 
           <Panel icon={Mail} title="Email alerts">
