@@ -6,6 +6,7 @@ import { fmtWhen } from '@/lib/time';
 import { needsAttention } from './at-risk';
 import type { Ctx } from './ctx';
 import { dueForRemoval } from './retention';
+import { ridesToArrange } from './rides';
 import { canManage, listAlerts, type Staff } from './staff';
 
 export type Todo = { id: string; label: string; detail?: string; href: string; urgent?: boolean };
@@ -45,6 +46,9 @@ export async function todoList(ctx: Ctx, staff: Staff): Promise<Todo[]> {
   for (const { visit, name } of reported) {
     out.push({ id: `check-${visit.id}`, label: `Check what ${name} reported`, detail: `${visit.status === 'kept' ? 'Said they came' : 'Said they did not come'}, ${fmtWhen(visit.startsAt)}`, href: `/people/${visit.personId}?tab=visits` });
   }
+
+  const toArrange = (await ridesToArrange(ctx, staff)).length;
+  if (toArrange) out.push({ id: 'rides', label: `Arrange rides for ${count(toArrange, 'upcoming visit')}`, detail: 'Within the next 3 days', href: '/rides' });
 
   const slipping = (await needsAttention(ctx, staff)).length;
   if (slipping) out.push({ id: 'attention', label: `Check in with ${count(slipping, 'person', 'people')} who may be slipping away`, href: '/caseload#attention' });

@@ -20,6 +20,7 @@ export const EMAIL_WORDING: Partial<Record<TemplateKey, (vars: Record<string, st
   changed: (v) => `Your visit changed. New time: ${v.when}.`,
   cancelled: () => 'Your visit was cancelled. Our team can help you set a new time.',
   remind_tomorrow: (v) => `Reminder: your next visit is tomorrow, ${v.when}.`,
+  remind_tomorrow_ride: (v) => `Reminder: your next visit is tomorrow, ${v.when}. Need a ride? Open the link below and ask for one.`,
   remind_today: (v) => `Reminder: your next visit is today, ${v.when}.`,
   remind_call: (v) => `Reminder: our team will call you ${v.when}.`,
   ask_attendance: (v) => `Did you make it to your visit on ${v.when}? Open the link below to answer.`,

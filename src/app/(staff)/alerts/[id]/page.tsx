@@ -9,6 +9,7 @@ import { requireStaff } from '@/server/session';
 import { alertContext, assignableStaff, audit, canManage, FAILURE_REASONS, getAlert, listAlerts, toLocalInput } from '@/server/staff';
 import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
+import { likelyNeedsRide } from '@/server/rides';
 import { CloseNote, NextSteps, ReplyHelp } from '../../ai-helpers';
 import { VisitForm } from '../../visit-form';
 import { addVisit, assignAlert, changeDue, claimAlert, closeAlert, markAlertDone, runQuickAction } from '../../actions';
@@ -30,6 +31,7 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
     canManage(staff) ? assignableStaff(ctx, staff) : [],
   ]);
   const providers = await listProviders(ctx, staff);
+  const rideLikely = await likelyNeedsRide(ctx, person.id);
   const priority = queue.find((a) => a.alert.id === alert.id)?.priority;
   await audit(ctx, staff, 'view.alert', person.id, `alert ${alert.id}`);
   const mayClose = alert.status !== 'closed' && (alert.ownerId === staff.id || canManage(staff));
@@ -145,6 +147,15 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
             <form action={runQuickAction}>
               <input type="hidden" name="alertId" value={alert.id} />
               <h3>One tap</h3>
+              {alert.kind === 'ride' && (
+                <details>
+                  <summary>Add pickup details (optional)</summary>
+                  <p className="muted">Saved for staff only. They are never put in a text.</p>
+                  <label>Pickup place<input name="pickupPlace" maxLength={200} /></label>
+                  <label>Pickup time (Cleveland)<input type="datetime-local" name="pickupAt" /></label>
+                  <label>Note (no clinical details)<input name="rideNote" maxLength={200} /></label>
+                </details>
+              )}
               {quick.map((q) => (
                 <p key={q.key}>
                   <button className="wide alt" name="quick" value={q.key}>{q.label}{q.texts ? ' (messages them)' : ''}</button>
@@ -202,6 +213,7 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
               <summary><b>Book a visit for {person.name.split(' ')[0]}</b></summary>
               <VisitForm
                 action={addVisit}
+                rideLikely={rideLikely}
                 providers={providers}
                 last={next ? { provider: next.provider, type: next.type, place: next.place, phone: next.providerPhone, time: toLocalInput(next.startsAt).slice(11, 16) } : null}
                 hidden={<><input type="hidden" name="personId" value={person.id} /><input type="hidden" name="back" value={`/alerts/${alert.id}`} /></>}

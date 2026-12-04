@@ -107,6 +107,7 @@ export const appointments = pgTable('appointments', {
   askedAttendanceAt: timestamp('asked_attendance_at', { withTimezone: true }),
   selfReported: boolean('self_reported').notNull().default(false), // kept or missed by the person's own reply, not checked by staff
   followedUpAt: timestamp('followed_up_at', { withTimezone: true }), // set once the "we missed you" message was handled
+  rideNeeded: boolean('ride_needed').notNull().default(false), // staff expect this person will need a ride to get here
 });
 
 export const messages = pgTable(
@@ -193,4 +194,24 @@ export const providers = pgTable(
     createdAt: at('created_at'),
   },
   (t) => [uniqueIndex('providers_org_name_idx').on(t.orgId, t.name)],
+);
+
+/** A bus pass or ride arranged for a person, so rides can be counted and nothing is arranged twice. */
+export const rides = pgTable(
+  'rides',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    personId: integer('person_id').notNull().references(() => people.id),
+    appointmentId: integer('appointment_id').references(() => appointments.id),
+    alertId: integer('alert_id').references(() => alerts.id),
+    kind: text('kind').notNull(), // 'bus_pass' or 'ride'
+    status: text('status').notNull().default('arranged'), // 'arranged', 'done' or 'cancelled'
+    pickupPlace: text('pickup_place'), // optional, staff only; never put in a text or sent to the AI
+    pickupAt: timestamp('pickup_at', { withTimezone: true }),
+    note: text('note'), // non-clinical
+    arrangedBy: integer('arranged_by').references(() => staff.id),
+    createdAt: at('created_at'),
+  },
+  (t) => [index('rides_org_idx').on(t.orgId, t.createdAt)],
 );

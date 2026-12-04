@@ -73,6 +73,7 @@ async function main() {
     const ids = old.map((p) => p.id);
     if (ids.length) {
       await db.delete(s.messages).where(inArray(s.messages.personId, ids));
+      await db.delete(s.rides).where(inArray(s.rides.personId, ids));
       await db.delete(s.alerts).where(inArray(s.alerts.personId, ids));
       await db.delete(s.appointments).where(inArray(s.appointments.personId, ids));
       await db.delete(s.consents).where(inArray(s.consents.personId, ids));
@@ -114,6 +115,8 @@ async function main() {
     says?: Say[];
     /** A text the app sent that nobody answered. */
     unanswered?: { at: Date; message: Message; kind: string }[];
+    /** Bus passes and rides already arranged. */
+    rides?: { kind: 'bus_pass' | 'ride'; status: string; at: Date; pickupPlace?: string; pickupMinutesBefore?: number; note?: string; visitIndex?: number }[];
     /** Where they are in booking a case manager contact. */
     booking?: 'phone' | 'visit' | 'choosing' | 'asked';
   };
@@ -142,7 +145,7 @@ async function main() {
     { name: 'Monique Patel', phone: '2165550203', joined: 6, visits: [soon(0, P.metro, 21)] },
     { name: 'Devon Carter', phone: '2165550204', joined: 3, released: 1, visits: [soon(3, P.murtis)] },
     { name: 'Rosa Jimenez', phone: '2165550205', joined: 10, visits: [soon(5, P.catholic)] },
-    { name: 'Calvin Reed', phone: '2165550206', joined: 2, visits: [soon(2, P.recovery)] },
+    { name: 'Calvin Reed', phone: '2165550206', joined: 2, visits: [{ ...soon(2, P.recovery), rideNeeded: true }] },
     // ---- Attendance question and recent visits ----
     { name: 'Janelle Foster', phone: '2165550207', joined: 8, visits: [kept(-1, P.hitchcock, true)] },
     { name: 'Omar Haddad', phone: '2165550208', joined: 9, visits: [kept(-2, P.murtis)] },
@@ -152,15 +155,17 @@ async function main() {
       alerts: [{ kind: 'missed', reason: 'Visit time passed. Record whether it was kept or missed.', status: 'open', dueAt: ahead(3 * H) }] },
     { name: 'Gloria Mendez', phone: '2165550211', joined: 14, visits: [missed(-2, P.catholic, { missedReason: 'no ID' })] },
     { name: 'Andre Coleman', phone: '2165550212', joined: 11, visits: [missed(-1, P.metro)] },
-    { name: 'Priscilla Owens', phone: '2165550213', joined: 20, visits: [missed(-9, P.nfp), missed(-4, P.nfp, { missedReason: 'program full' })] },
+    { name: 'Priscilla Owens', phone: '2165550213', joined: 20, visits: [missed(-9, P.nfp), missed(-4, P.nfp, { missedReason: 'program full' })],
+      rides: [{ kind: 'bus_pass', status: 'done', at: ago(8 * DAY), visitIndex: 0 }] },
     // ---- Open alerts of every kind and priority ----
     { name: 'Marvin Lewis', phone: '2165550214', joined: 3, booking: 'asked',
       alerts: [{ kind: 'help', reason: 'Person replied HELP. Follow up today.', status: 'open', dueAt: ahead(2 * H), createdAt: ago(40 * 60_000) }],
       says: [{ at: ago(40 * 60_000), word: 'HELP' }] },
-    { name: 'Keisha Thompson', phone: '2165550215', joined: 6, visits: [soon(2, P.hitchcock)],
+    { name: 'Keisha Thompson', phone: '2165550215', joined: 6, visits: [{ ...soon(2, P.hitchcock), rideNeeded: true }],
       alerts: [{ kind: 'ride', reason: 'Person asked for a ride (RIDE).', status: 'open', dueAt: ahead(5 * H), createdAt: ago(3 * H) }],
       says: [{ at: ago(3 * H), word: 'RIDE' }] },
-    { name: 'Daniel Rivera', phone: '2165550216', joined: 5, visits: [soon(1, P.recovery)],
+    { name: 'Daniel Rivera', phone: '2165550216', joined: 5, visits: [{ ...soon(1, P.recovery), rideNeeded: true }],
+      rides: [{ kind: 'ride', status: 'arranged', at: ago(2 * H), pickupPlace: 'E 55th St and Euclid Ave bus stop', pickupMinutesBefore: 90, note: 'Driver will text the case manager on arrival' }],
       alerts: [{ kind: 'no', reason: 'Person replied NO. Find out why and offer help.', status: 'claimed', ownerId: dana.id, claimedAt: ago(2 * H), createdAt: ago(6 * H), dueAt: ahead(4 * H), action: 'Called, no answer yet.' }],
       says: [{ at: ago(6 * H), word: 'NO' }] },
     { name: 'Bianca Walsh', phone: '2165550217', joined: 4, booking: 'asked',
@@ -218,6 +223,7 @@ async function main() {
     if (keptIt && i % 2 === 0) visits.push(kept(first + 7, prov));
     people.push({
       name, phone: `21655503${String(i).padStart(2, '0')}`, joined, released: 2 + (i % 4), visits,
+      rides: i % 4 === 1 || i % 15 === 0 ? [{ kind: i % 2 ? 'bus_pass' : 'ride', status: 'done', at: dayAt(first - 1, 20) }] : undefined,
       alerts: keptIt ? [] : [{
         kind: 'missed', reason: 'Visit time passed. Record whether it was kept or missed.', status: 'closed', ownerId: i % 2 ? dana.id : marcus.id,
         createdAt: dayAt(first, 20), claimedAt: dayAt(first + 1, 14), closedAt: dayAt(first + 1, 16), dueAt: dayAt(first + 1, 21),
@@ -328,11 +334,21 @@ async function main() {
       });
     }
 
+    const inserted: { id: number; startsAt: Date }[] = [];
     for (const v of p.visits ?? []) {
       const past = v.startsAt.getTime() < now && (v.kind ?? 'treatment') === 'treatment';
-      await db.insert(s.appointments).values({
+      const [vr] = await db.insert(s.appointments).values({
         personId: row.id, ...v,
         ...(past ? { remindedDayBeforeAt: new Date(v.startsAt.getTime() - 18 * H), askedAttendanceAt: new Date(v.startsAt.getTime() + 2 * H) } : {}),
+      }).returning({ id: s.appointments.id, startsAt: s.appointments.startsAt });
+      inserted.push(vr);
+    }
+    for (const r of p.rides ?? []) {
+      const visit = inserted[r.visitIndex ?? 0];
+      await db.insert(s.rides).values({
+        orgId: org.id, personId: row.id, appointmentId: visit?.id ?? null, kind: r.kind, status: r.status, createdAt: r.at,
+        pickupPlace: r.pickupPlace ?? null, note: r.note ?? null, arrangedBy: dana.id,
+        pickupAt: r.pickupMinutesBefore && visit ? new Date(visit.startsAt.getTime() - r.pickupMinutesBefore * 60_000) : null,
       });
     }
     for (const a of p.alerts ?? []) await db.insert(s.alerts).values({ orgId: org.id, personId: row.id, ...a });

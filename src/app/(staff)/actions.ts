@@ -11,6 +11,7 @@ import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
 import { removeProvider, saveProvider, updateProvider } from '@/server/providers';
+import { arrangeForVisit, setRideStatus } from '@/server/rides';
 import { quickAction } from '@/server/quick-actions';
 import { setEmailAlerts } from '@/server/staff-email';
 import { recordDeletionRequest, removePersonData } from '@/server/retention';
@@ -61,6 +62,7 @@ const visitInput = (f: FormData): AppointmentInput => ({
   providerPhone: str(f, 'providerPhone'),
   confirmed: on(f, 'confirmed'),
   kind: str(f, 'kind') === 'contact' ? 'contact' : 'treatment',
+  rideNeeded: on(f, 'rideNeeded'),
 });
 
 /** Switches a manager between the staff and admin views. It cannot raise anyone's permissions (see inView). */
@@ -88,7 +90,8 @@ export async function closeAlert(f: FormData) {
 
 export async function runQuickAction(f: FormData) {
   const alertId = id(f, 'alertId');
-  await act(`/alerts/${alertId}`, 'Done.', (ctx, staff) => quickAction(ctx, staff, alertId, str(f, 'quick')));
+  await act(`/alerts/${alertId}`, 'Done.', (ctx, staff) =>
+    quickAction(ctx, staff, alertId, str(f, 'quick'), { pickupPlace: str(f, 'pickupPlace'), pickupAt: str(f, 'pickupAt'), note: str(f, 'rideNote') }));
 }
 
 export async function changeDue(f: FormData) {
@@ -243,4 +246,14 @@ export async function addPerson(_prev: AddPersonState, f: FormData): Promise<Add
   }
   revalidatePath('/caseload');
   redirect(`/people/${personId}?ok=${encodeURIComponent('Added.')}`);
+}
+
+export async function arrangeRideFor(f: FormData) {
+  const visitId = id(f, 'visitId');
+  await act('/rides', 'Done.', (ctx, staff) => arrangeForVisit(ctx, staff, visitId, str(f, 'kind'), { pickupPlace: str(f, 'pickupPlace') }));
+}
+
+export async function changeRide(f: FormData) {
+  const rideId = id(f, 'rideId');
+  await act('/rides', 'Saved.', (ctx, staff) => setRideStatus(ctx, staff, rideId, str(f, 'status')));
 }

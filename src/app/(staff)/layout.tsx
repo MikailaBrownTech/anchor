@@ -9,6 +9,7 @@ import { canManage } from '@/server/staff';
 import { withTimeout } from '@/lib/timeout';
 import { setView } from './actions';
 import { SideNav } from './side-nav';
+import { TourButton, TourHost } from './tour';
 import { Avatar, roleName } from './ui';
 import './staff.css';
 
@@ -38,6 +39,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
               <button name="view" value="admin" aria-pressed={!staffView}>Admin view</button>
             </form>
           )}
+          <TourButton />
           <span className="who">
             <Avatar name={staff.name} />
             <span><b>{staff.name}</b><br /><span className="muted">{roleName(account.role)}</span></span>
@@ -46,6 +48,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
         </header>
         <main className="content">{children}</main>
       </div>
+      <TourHost />
     </div>
   );
 }

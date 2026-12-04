@@ -229,6 +229,7 @@ export type AppointmentInput = {
   providerPhone?: string;
   confirmed?: boolean;
   kind?: 'treatment' | 'contact';
+  rideNeeded?: boolean;
 };
 
 function parseWhen(ctx: Ctx, when: string): Date {
@@ -252,6 +253,7 @@ function cleanFields(input: Omit<AppointmentInput, 'when'>) {
     type: input.type?.trim().slice(0, 80) || 'Treatment intake',
     providerPhone: input.providerPhone?.trim().slice(0, 30) || null,
     confirmed: !!input.confirmed,
+    rideNeeded: !!input.rideNeeded,
     kind: input.kind === 'contact' ? 'contact' : 'treatment',
   };
 }

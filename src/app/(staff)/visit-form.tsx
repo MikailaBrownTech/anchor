@@ -28,12 +28,14 @@ const OTHER = 'other';
  * Booking a visit by picking a saved provider and a quick time, with the typing kept for a provider that is new.
  * The form fields keep the names the server already reads, so nothing else changes.
  */
-export function VisitForm({ action, providers, last, hidden, submit = 'Save and text the person' }: {
+export function VisitForm({ action, providers, last, hidden, submit = 'Save and text the person', rideLikely = false }: {
   action: (formData: FormData) => void | Promise<void>;
   providers: SavedProvider[];
   last: LastVisit;
   hidden: ReactNode;
   submit?: string;
+  /** They have missed a visit for lack of a ride, so the box starts ticked. */
+  rideLikely?: boolean;
 }) {
   const [kind, setKind] = useState('treatment');
   const [pick, setPick] = useState(providers.length ? '' : OTHER);
@@ -112,6 +114,7 @@ export function VisitForm({ action, providers, last, hidden, submit = 'Save and 
       )}
 
       <label className="check"><input type="checkbox" name="confirmed" /> Confirmed with the provider</label>
+      <label className="check"><input type="checkbox" name="rideNeeded" defaultChecked={rideLikely} /> Needs a ride{rideLikely ? ' (they have missed a visit for lack of one)' : ''}</label>
       <p><button>{submit}</button></p>
     </form>
   );

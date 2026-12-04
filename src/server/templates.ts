@@ -40,6 +40,7 @@ export const LIBRARY = {
   changed: entry('Visit changed', 'Your visit changed. New time: {when}. Details: {link} Reply YES to confirm, or HELP to talk to a person.'),
   cancelled: entry('Visit cancelled', 'Your visit was cancelled. {contact_line} Reply HELP to talk to a person. Your plan: {link}'),
   remind_tomorrow: entry('Reminder: day before', 'Reminder: your next visit is tomorrow, {when}. Details: {link} Reply YES to confirm, RIDE for a ride, or HELP to talk to a person. {emergency}'),
+  remind_tomorrow_ride: entry('Reminder: day before, ride offered', 'Reminder: your next visit is tomorrow, {when}. Need a ride? Reply RIDE and we will help. Details: {link} Reply YES to confirm, or HELP to talk to a person. {emergency}'),
   remind_today: entry('Reminder: same day', 'Reminder: your next visit is today, {when}. Details: {link} Reply RIDE for a ride, or HELP to talk to a person. {emergency}'),
   remind_call: entry('Reminder: phone call', 'Reminder: our team will call you {when} at this number. Reply HELP to talk to a person. {emergency}'),
   ask_attendance: entry('After a visit: did you make it', 'Did you make it to your visit on {when}? Reply YES or NO. Reply HELP to talk to a person. Text STOP to quit.'),

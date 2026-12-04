@@ -11,6 +11,7 @@ import { requireStaff } from '@/server/session';
 import { assignableStaff, canManage, FAILURE_REASONS, personRecord, staffNames, toLocalInput } from '@/server/staff';
 import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
+import { RIDE_KINDS, ridesForPerson, type RideKind } from '@/server/rides';
 import { CaseManagerSuggest, Handoff, PersonSummary, ProviderSuggest } from '../../ai-helpers';
 import { VisitForm } from '../../visit-form';
 import { addVisit, changePerson, setCaseManager, changeVisit, removeData, requestDeletion } from '../../actions';
@@ -36,6 +37,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   if (!record) notFound();
   const { person, appointments, messages, alerts, consents } = record;
   const providers = await listProviders(ctx, staff);
+  const personRides = await ridesForPerson(ctx, staff, person.id);
   const names = await staffNames(ctx, staff);
   const assignable = canManage(staff) ? await assignableStaff(ctx, staff) : [];
   const caseManager = person.caseManagerId ? names.get(person.caseManagerId) ?? null : null;
@@ -219,10 +221,21 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
                     <span className={`tag ${a.status === 'kept' ? 'good' : a.status === 'missed' ? 'hot' : ''}`}>{cap(a.status)}</span>
                     {a.kind === 'contact' && <span className="tag">Case manager time</span>}
                     {a.missedReason && <span className="tag hot">{a.missedReason}</span>}
+                    {(() => {
+                      const mine = personRides.filter((r) => r.appointmentId === a.id && r.status !== 'cancelled');
+                      if (mine.length) return <span className="tag good">{mine.some((r) => r.kind === 'bus_pass') && !mine.some((r) => r.kind === 'ride') ? 'Bus pass arranged' : 'Ride arranged'}</span>;
+                      return a.rideNeeded && a.status === 'scheduled' ? <span className="tag warn">Needs a ride</span> : null;
+                    })()}
                     {a.selfReported && <span className="tag warn">Self-reported</span>}
                   </span>
                 </div>
                 <div className="muted">{a.provider}, {a.place}</div>
+                {personRides.filter((r) => r.appointmentId === a.id && r.status !== 'cancelled' && (r.pickupPlace || r.pickupAt || r.note)).map((r) => (
+                  <div key={r.id} className="muted">
+                    {RIDE_KINDS[r.kind as RideKind] ?? 'Ride'}: {r.pickupPlace ? `pickup at ${r.pickupPlace}` : 'pickup place not recorded'}
+                    {r.pickupAt ? `, ${fmtWhen(r.pickupAt)}` : ''}{r.note ? ` · ${r.note}` : ''}
+                  </div>
+                ))}
                 {a.selfReported && (
                   <form action={changeVisit} className="row">
                     {hidden}<input type="hidden" name="visitId" value={a.id} />
@@ -246,6 +259,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
                         <label>Type<input name="type" defaultValue={a.type} /></label>
                         <label>Provider phone<input name="providerPhone" defaultValue={a.providerPhone ?? ''} /></label>
                         <label className="check"><input type="checkbox" name="confirmed" defaultChecked={a.confirmed} /> Confirmed with the provider</label>
+                        <label className="check"><input type="checkbox" name="rideNeeded" defaultChecked={a.rideNeeded} /> Needs a ride</label>
                         <p className="actions">
                           <button name="op" value="save">Save (texts the person if time or place changed)</button>
                           <button name="op" value="cancel" className="danger" formNoValidate>Cancel visit and text the person</button>
@@ -270,7 +284,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           {!stopped && (
             <Panel icon={CalendarDays} title="Add a visit">
               {aiEnabled() && <ProviderSuggest personId={person.id} enabled />}
-              <VisitForm action={addVisit} providers={providers} last={lastVisit} hidden={hidden} />
+              <VisitForm action={addVisit} providers={providers} last={lastVisit} hidden={hidden} rideLikely={appointments.some((v) => v.status === 'missed' && v.missedReason === 'no ride')} />
             </Panel>
           )}
         </div>

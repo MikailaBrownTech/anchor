@@ -99,6 +99,15 @@ Staff add an email instead of a phone. The person gets an invitation and joins b
 - Delivery is not tracked, so unanswered emails do not raise "no reply" alerts.
 - Email addresses go beyond the PRD data list (NFR-2). Update it and include email in the legal review.
 
+## Rides
+A person asks with RIDE (text), the "I need a ride" button on their plan page, or the email button. That raises a Ride needed alert. Staff close it with **Bus pass arranged** or **Ride arranged** (one tap, with optional pickup place, time and note), which logs it on **Rides**, texts the person that it is arranged, and closes the alert.
+- **Rides page:** counts by month, a log (mark each done or cancelled), and the visits in the next 3 days that still need a ride, each with one-tap Bus pass and Ride buttons.
+- **Needs a ride:** staff can tick it on any visit. Someone flagged, or who has missed a visit before for lack of a ride, is offered one up front in the day-before reminder ("Need a ride? Reply RIDE"). Those visits also appear in the to-do list.
+- Pickup places and notes are for staff only. They are never put in a text, an email, a plan page or anything sent to the AI, and they are cleared when a person's data is removed (the count stays). A pickup address goes beyond the data list in PRD NFR-2, so update that requirement and include it in the legal review.
+
+## The staff tour
+Every staff page has a short guided tour (`src/app/(staff)/tour-steps.ts`). It starts the first time a page is opened in a browser, and the **Tour** button in the top bar plays it again. Whether a tour has been seen is kept in that browser only.
+
 ## AI help for staff
 Off until `ANTHROPIC_API_KEY` is set (in Vercel, then redeploy). It only suggests; staff read, edit and decide, and it never sends anything to anyone.
 - **Suggest next steps** on an alert, **draft the note** when closing one, **suggest wording** for a text message (it must still pass the usual wording checks, and a program manager still approves it), and a **plain summary** of a person.

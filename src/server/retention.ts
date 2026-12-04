@@ -71,6 +71,9 @@ async function anonymize(ctx: Ctx, person: Person) {
     if (phone) await tx.delete(s.messages).where(and(eq(s.messages.phone, phone), isNull(s.messages.personId)));
     await tx.update(s.appointments).set({ provider: REMOVED, place: REMOVED, providerPhone: null, type: REMOVED }).where(eq(s.appointments.personId, id));
     await tx.update(s.appointments).set({ status: 'cancelled' }).where(and(eq(s.appointments.personId, id), eq(s.appointments.status, 'scheduled')));
+    // The count of rides stays, the details go, and a ride not yet taken is cancelled with the visit.
+    await tx.update(s.rides).set({ pickupPlace: null, pickupAt: null, note: null }).where(eq(s.rides.personId, id));
+    await tx.update(s.rides).set({ status: 'cancelled' }).where(and(eq(s.rides.personId, id), eq(s.rides.status, 'arranged')));
     await tx.update(s.alerts).set({ reason: REMOVED, action: REMOVED }).where(eq(s.alerts.personId, id));
     await tx.update(s.alerts).set({ status: 'closed', closedAt: ctx.now() }).where(and(eq(s.alerts.personId, id), ne(s.alerts.status, 'closed')));
     await tx.update(s.people).set({

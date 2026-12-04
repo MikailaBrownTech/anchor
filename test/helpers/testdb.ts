@@ -25,7 +25,7 @@ export async function createTestDb() {
   }
 
   const db = drizzle(sql, { schema: s });
-  const tables = 'audit_log, providers, alerts, messages, appointments, consents, suppressed_numbers, message_templates, people, staff, orgs';
+  const tables = 'audit_log, rides, providers, alerts, messages, appointments, consents, suppressed_numbers, message_templates, people, staff, orgs';
   return {
     db,
     /** Names of any tables in this schema that have row-level security switched off. */

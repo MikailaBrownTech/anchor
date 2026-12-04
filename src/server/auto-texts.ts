@@ -8,6 +8,7 @@ import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
 import { sendText, T } from './messaging';
 import { planUrl } from './plan-token';
+import { likelyNeedsRide } from './rides';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -80,8 +81,11 @@ async function sendReminders(ctx: Ctx) {
       await ctx.db.update(s.people).set({ chatState: null, chatData: null }).where(eq(s.people.id, person.id));
     }
     const when = fmtWhen(visit.startsAt);
+    // Someone who has missed for lack of a ride, or whose visit is flagged, is offered one up front.
+    const ride = visit.place !== PHONE_PLACE && day !== today && (await likelyNeedsRide(ctx, person.id, visit));
     const message = visit.place === PHONE_PLACE ? T.remindCall(when)
-      : day === today ? T.remindToday(when, planUrl(ctx, person.id)) : T.remindTomorrow(when, planUrl(ctx, person.id));
+      : day === today ? T.remindToday(when, planUrl(ctx, person.id))
+        : ride ? T.remindTomorrowRide(when, planUrl(ctx, person.id)) : T.remindTomorrow(when, planUrl(ctx, person.id));
     await sendText(ctx, person, 'visit_reminder', message);
   }
 }

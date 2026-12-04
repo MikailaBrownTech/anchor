@@ -45,6 +45,7 @@ export const T = {
   confirmed: () => msg('confirmed'),
   // Sent by the app on its own (see auto-texts.ts), and the answers to them.
   remindTomorrow: (when: string, link: string) => msg('remind_tomorrow', { when, link }),
+  remindTomorrowRide: (when: string, link: string) => msg('remind_tomorrow_ride', { when, link }),
   remindToday: (when: string, link: string) => msg('remind_today', { when, link }),
   remindCall: (when: string) => msg('remind_call', { when }),
   askAttendance: (when: string) => msg('ask_attendance', { when }),
@@ -229,6 +230,7 @@ async function reportWrongNumber(ctx: Ctx, phone: string) {
       if (addedByStaff) {
         await tx.update(s.people).set({ phone: null, chatState: null, chatData: null }).where(eq(s.people.id, person.id));
       } else {
+        await tx.delete(s.rides).where(eq(s.rides.personId, person.id));
         await tx.delete(s.alerts).where(eq(s.alerts.personId, person.id));
         await tx.delete(s.consents).where(eq(s.consents.personId, person.id));
         await tx.delete(s.appointments).where(eq(s.appointments.personId, person.id));

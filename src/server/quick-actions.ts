@@ -4,6 +4,7 @@ import { and, asc, eq, gt, inArray, lte, ne } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import type { Ctx } from './ctx';
 import { sendText, T } from './messaging';
+import { logRide, type RideDetails } from './rides';
 import type { Message } from './templates';
 import { audit, canManage, claimAlert, getAlert, recordOutcome, UserError, type Staff } from './staff';
 
@@ -32,7 +33,7 @@ export const actionsFor = (kind: string) =>
 const REPEAT_GAP_MS = 4 * 3_600_000; // "we tried to reach you" is not sent again this soon
 
 /** Returns a sentence saying what happened, including whether the person was contacted. */
-export async function quickAction(ctx: Ctx, staff: Staff, alertId: number, key: string): Promise<string> {
+export async function quickAction(ctx: Ctx, staff: Staff, alertId: number, key: string, details?: RideDetails): Promise<string> {
   const action = Object.hasOwn(QUICK_ACTIONS, key) ? QUICK_ACTIONS[key] : null;
   const row = await getAlert(ctx, staff, alertId);
   if (!row) throw new UserError('Alert not found.');
@@ -62,6 +63,10 @@ export async function quickAction(ctx: Ctx, staff: Staff, alertId: number, key: 
     .where(and(eq(s.alerts.id, alert.id), ne(s.alerts.status, 'closed'))).returning({ id: s.alerts.id });
   if (!changed) throw new UserError('This alert is already closed.');
   await audit(ctx, staff, action.closes ? 'alert.close' : 'alert.note', person.id, `alert ${alert.id}: ${key}`);
+  // A bus pass or ride is written to the rides log, with any pickup details that were typed in.
+  if (key === 'bus_pass' || key === 'ride_arranged') {
+    await logRide(ctx, staff, { personId: person.id, kind: key === 'bus_pass' ? 'bus_pass' : 'ride', alertId: alert.id, details });
+  }
   if (!action.message) return action.note;
 
   const message = action.message();
