@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  Bell, CalendarDays, ClipboardList, FileText, Home, Mail, MessageSquare, Phone, Printer, Settings, ShieldCheck, Trash2, UserRound,
+  Bell, CalendarDays, ChevronRight, ClipboardList, Clock, FileText, Home, Mail, MessageSquare, Phone, Printer, Settings, ShieldCheck, Trash2, UserCheck, UserRound,
 } from 'lucide-react';
 import { fmtPhone } from '@/lib/phone';
 import { fmtDate, fmtWhen } from '@/lib/time';
@@ -77,31 +77,42 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   return (
     <>
       <Message {...q} />
-      <p className="muted"><Link href="/people">People</Link> › {person.name}</p>
-      <header className="pagehead">
+      <nav className="crumbs" aria-label="Breadcrumb"><Link href="/people">People</Link><ChevronRight aria-hidden size={14} /><span>{person.name}</span></nav>
+      <section className="profile">
         <Avatar name={person.name} large />
         <div className="grow">
-          <h1>{person.name} <StatusTag status={person.status} /></h1>
-          <p className="muted">
-            {phone ? `Phone ${phone}` : person.email ? `Email ${person.email}` : 'No phone or email: use the printed plan or a helper link'}{person.sharedPhone ? ' (shared)' : ''}{person.callsOnly ? ', calls only' : ''}
-            {person.backupContact ? ` · Backup: ${person.backupContact}` : ''}
-          </p>
+          <div className="profile-title">
+            <h1>{person.name}</h1>
+            <StatusTag status={person.status} />
+            {person.sharedPhone && <span className="tag">Shared phone</span>}
+            {person.callsOnly && <span className="tag warn">Calls only</span>}
+          </div>
+          <ul className="profile-meta">
+            <li>{phone ? <><Phone aria-hidden size={15} /> {phone}</> : person.email ? <><Mail aria-hidden size={15} /> {person.email}</> : <><Phone aria-hidden size={15} /> No phone or email: use the printed plan</>}</li>
+            <li><UserCheck aria-hidden size={15} /> Case manager: <b>{caseManager ?? 'not assigned'}</b></li>
+            <li><CalendarDays aria-hidden size={15} /> Next visit: <b>{next ? fmtWhen(next.startsAt) : 'none booked'}</b></li>
+            <li><Clock aria-hidden size={15} /> Joined: <b>{person.activatedAt ? fmtDate(person.activatedAt) : 'not yet'}</b></li>
+            {person.backupContact && <li><UserRound aria-hidden size={15} /> Backup: <b>{person.backupContact}</b></li>}
+          </ul>
         </div>
         {!stopped && (
           <div className="actions">
+            <Link className="btn alt" href={here('visits')}><CalendarDays aria-hidden size={18} /> Book a visit</Link>
             <a className="btn alt" href={`${planPath}/print`} target="_blank" rel="noreferrer"><Printer aria-hidden size={18} /> Printed plan</a>
           </div>
         )}
-      </header>
+      </section>
 
       {alerts.length > 0 && (
-        <p className="actions">
+        <div className="banner hot" role="status">
+          <Bell aria-hidden size={20} />
+          <b>{alerts.length} open alert{alerts.length === 1 ? '' : 's'}</b>
           {alerts.map((a) => (
-            <Link key={a.id} className="btn danger" href={`/alerts/${a.id}`}>
-              <AlertIcon kind={a.kind} size={18} /> {ALERT_LABEL[a.kind] ?? a.kind}: open alert
+            <Link key={a.id} className="btn danger small" href={`/alerts/${a.id}`}>
+              <AlertIcon kind={a.kind} size={16} /> {ALERT_LABEL[a.kind] ?? a.kind}
             </Link>
           ))}
-        </p>
+        </div>
       )}
 
       <nav className="tabs" aria-label="Record sections">

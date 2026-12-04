@@ -265,3 +265,31 @@
   .app .card { box-shadow: none; }
   .app .tile, .app .bars .fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---- Loading, error and empty states ---- */
+.app .skeleton { background: linear-gradient(90deg, #e9eef3 25%, #f4f7fa 37%, #e9eef3 63%); background-size: 400% 100%; animation: shimmer 1.4s ease infinite; border-radius: 8px; }
+@keyframes shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@media (prefers-reduced-motion: reduce) { .app .skeleton { animation: none; } }
+.app .state { text-align: center; max-width: 520px; margin: 48px auto; padding: 36px 28px; }
+.app .state h1 { font-size: 1.35rem; margin: 12px 0 6px; }
+.app .state-icon { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 16px; background: var(--teal-soft); color: var(--teal); }
+.app .state-icon.warn { background: var(--amber-soft); color: #8a5a00; }
+
+/* ---- Sidebar counts ---- */
+.app .navbadge { margin-left: auto; min-width: 22px; padding: 0 7px; height: 20px; line-height: 20px; border-radius: 999px; background: rgb(255 255 255 / 16%); color: #fff; font-size: 0.72rem; font-weight: 700; text-align: center; }
+.app .navbadge.hot { background: #e5483a; }
+
+/* ---- A person's profile ---- */
+.app .crumbs { display: flex; align-items: center; gap: 4px; margin: 0 0 12px; font-size: 0.85rem; color: var(--soft); }
+.app .crumbs a { color: var(--soft); text-decoration: none; font-weight: 600; }
+.app .crumbs a:hover { color: var(--teal-dark); text-decoration: underline; }
+.app .profile { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow); margin-bottom: 18px; }
+.app .profile .avatar.large { width: 72px; height: 72px; font-size: 1.6rem; }
+.app .profile-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.app .profile-meta { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; color: var(--soft); font-size: 0.9rem; }
+.app .profile-meta li { display: inline-flex; align-items: center; gap: 7px; }
+.app .profile-meta svg { color: #8aa0b4; }
+.app .profile-meta b { color: var(--ink); font-weight: 600; }
+.app .banner { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border-radius: 12px; padding: 12px 16px; margin: 0 0 18px; }
+.app .banner.hot { background: var(--red-soft); border: 1px solid #f5c6c0; color: #7a1b12; }
+.app .banner > svg { color: var(--red); }

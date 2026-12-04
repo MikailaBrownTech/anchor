@@ -28,7 +28,7 @@ function current(path: string): string {
 }
 
 /** Hiding a link is only tidiness: each manager page checks the role again on the server. */
-export function SideNav({ manager }: { manager: boolean }) {
+export function SideNav({ manager, badges = {} }: { manager: boolean; badges?: Record<string, number> }) {
   const active = current(usePathname());
   const links = LINKS.filter((l) => manager || !l.manager);
   return (
@@ -38,6 +38,7 @@ export function SideNav({ manager }: { manager: boolean }) {
           {l.group && l.group !== links[i - 1]?.group && <p className="group">{l.group}</p>}
           <Link href={l.href} aria-current={active === l.href ? 'page' : undefined}>
             <l.icon aria-hidden size={20} /> {l.label}
+            {badges[l.href] ? <span className={`navbadge ${l.href === '/alerts' ? 'hot' : ''}`}>{badges[l.href]}</span> : null}
           </Link>
         </div>
       ))}
