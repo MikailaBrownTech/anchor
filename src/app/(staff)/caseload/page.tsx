@@ -72,10 +72,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </PageHead>
 
       <div className="tiles">
-        <Link href="/caseload#alerts"><Stat icon={Bell} label="Open alerts" value={alerts.length} /></Link>
+        <Link href="/alerts"><Stat icon={Bell} label="Open alerts" value={alerts.length} /></Link>
         <Link href="/caseload?show=overdue#alerts"><Stat icon={AlarmClock} label="Overdue" value={overdue} tone={overdue ? 'hot' : ''} /></Link>
         <Link href="/caseload?show=unclaimed#alerts"><Stat icon={Inbox} label="Not started" value={unclaimed} tone={unclaimed ? 'warn' : ''} /></Link>
-        <Link href="/people?show=waiting"><Stat icon={UserRoundPlus} label="Waiting to enroll" value={waiting.length} tone={waiting.length ? 'warn' : ''} /></Link>
+        <Link href="/enrollment"><Stat icon={UserRoundPlus} label="Waiting to enroll" value={waiting.length} tone={waiting.length ? 'warn' : ''} /></Link>
       </div>
 
       <div className="cols dash">
@@ -107,7 +107,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
             id="waiting"
             icon={UserRoundPlus}
             title={`Waiting to enroll (${waiting.length})`}
-            action={waiting.length > 5 ? <Link href="/people?show=waiting">View all</Link> : undefined}
+            action={waiting.length > 5 ? <Link href="/enrollment">View all</Link> : undefined}
           >
             <p className="muted">Joined by text or added by staff, with no treatment visit yet. A phone call or visit with a case manager gets them enrolled and referred.</p>
             {waiting.length === 0 && <p className="muted">No one is waiting.</p>}

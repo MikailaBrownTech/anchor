@@ -2,10 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, Users, UsersRound } from 'lucide-react';
+import { BarChart3, Bell, CalendarDays, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, UserRound, UserRoundPlus, Users, UsersRound } from 'lucide-react';
 
 const LINKS = [
   { group: '', href: '/caseload', label: 'Dashboard', icon: LayoutDashboard, manager: false },
+  { group: '', href: '/mine', label: 'My caseload', icon: UserRound, manager: false },
+  { group: '', href: '/alerts', label: 'Alerts', icon: Bell, manager: false },
+  { group: '', href: '/enrollment', label: 'Enrollment', icon: UserRoundPlus, manager: false },
+  { group: '', href: '/calendar', label: 'Calendar', icon: CalendarDays, manager: false },
   { group: '', href: '/people', label: 'People', icon: Users, manager: false },
   { group: '', href: '/people/new', label: 'Add a person', icon: UserPlus, manager: false },
   { group: 'Program tools', href: '/cards', label: 'Release cards', icon: QrCode, manager: false },
@@ -16,7 +20,7 @@ const LINKS = [
 ];
 
 function current(path: string): string {
-  if (path.startsWith('/alerts')) return '/caseload'; // alerts are opened from the dashboard
+  if (path.startsWith('/alerts')) return '/alerts';
   if (path === '/people/new') return path;
   if (path.startsWith('/people')) return '/people';
   return path;

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import * as ops from '@/server/staff';
+import { weekOfVisits } from '@/server/calendar';
 import { awaitingEnrollment } from '@/server/waiting';
 import { PHONE_PLACE } from '@/server/booking';
 import { inTextingHours } from '@/server/auto-texts';
@@ -91,5 +92,26 @@ describe('waiting to enroll', () => {
     });
     list = await awaitingEnrollment(x.t.ctx, x.priya);
     expect(list.map((w) => w.person.id)).not.toContain(person.id);
+  });
+});
+
+describe('calendar week', () => {
+  it('groups visits by Cleveland day, Monday to Sunday', async () => {
+    const x = await setup();
+    const [person] = await x.t.ctx.db.select().from(s.people);
+    await x.t.ctx.db.delete(s.appointments);
+    // MON_1PM is Monday Nov 23 at 1 PM in Cleveland. Book Tuesday 10 AM and the next Monday 10 AM.
+    const tue = clevelandToUtc(2026, 11, 24, 10, 0);
+    const nextMon = clevelandToUtc(2026, 11, 30, 10, 0);
+    for (const startsAt of [tue, nextMon]) {
+      await x.t.ctx.db.insert(s.appointments).values({ personId: person.id, provider: 'Clinic', place: '1 Main St', startsAt });
+    }
+    const week = await weekOfVisits(x.t.ctx, x.priya, 0);
+    expect(week.days.map((d) => d.key)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']);
+    expect(week.days[1].visits).toHaveLength(1);
+    expect(week.days.reduce((n, d) => n + d.visits.length, 0)).toBe(1);
+    const next = await weekOfVisits(x.t.ctx, x.priya, 1);
+    expect(next.days[0].key).toBe('2026-11-30');
+    expect(next.days[0].visits).toHaveLength(1);
   });
 });
