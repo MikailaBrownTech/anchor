@@ -120,6 +120,13 @@
       "when": 1796357496035,
       "tag": "0016_release_barriers_referrals",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796399412983,
+      "tag": "0017_close_case",
+      "breakpoints": true
     }
   ]
 }

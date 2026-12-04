@@ -86,6 +86,16 @@ export const TOUR_PAGES: TourPage[] = [
     ],
   },
   {
+    key: 'at-risk',
+    match: (p) => p === '/at-risk',
+    steps: [
+      { title: 'May be slipping away', body: 'People with no open alert but no next step either: a missed visit with nothing booked, joined with no visit, or not answering. Worked out from the records.' },
+      { target: '.tiles', title: 'Why they are here', body: 'How many people fall under each reason. Someone can be listed for more than one.' },
+      { target: '.chips', title: 'Filter', body: 'Show only your caseload, or one reason at a time.' },
+      { target: 'table', title: 'Act from the row', body: 'Offer a time by text in one tap, book a visit, or close the case if they have moved on. A person leaves this list as soon as a next step is in place.' },
+    ],
+  },
+  {
     key: 'rides',
     match: (p) => p === '/rides',
     steps: [

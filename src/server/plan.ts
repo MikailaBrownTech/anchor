@@ -1,6 +1,6 @@
 // Sprint 3: what the public plan page shows and does (FR-6, FR-7, US-2, US-4, US-5).
 // Access is by signed, expiring link only. A person who texted STOP has no plan page.
-import { and, asc, eq, gt, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
@@ -10,7 +10,7 @@ import { readPlanToken } from './plan-token';
 export async function planData(ctx: Ctx, token: string) {
   const id = readPlanToken(ctx, token);
   if (!id) return null;
-  const [person] = await ctx.db.select().from(s.people).where(and(eq(s.people.id, id), ne(s.people.status, 'stopped')));
+  const [person] = await ctx.db.select().from(s.people).where(and(eq(s.people.id, id), notInArray(s.people.status, s.GONE_STATUSES)));
   if (!person) return null;
   const [org] = await ctx.db.select().from(s.orgs).where(eq(s.orgs.id, person.orgId));
   const visits = await ctx.db.select().from(s.appointments)

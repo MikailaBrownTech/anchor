@@ -1,5 +1,5 @@
 // A week of visits and phone calls, grouped by Cleveland day. Weeks start on Monday.
-import { and, asc, eq, gte, lt, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, lt, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { localDateKey } from '@/lib/time';
 import type { Ctx } from './ctx';
@@ -23,7 +23,7 @@ export async function weekOfVisits(ctx: Ctx, staff: Staff, offset = 0) {
   const to = new Date(monday.getTime() + 8 * DAY);
   const rows = await ctx.db.select({ visit: s.appointments, personName: s.people.name }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
-    .where(and(eq(s.people.orgId, staff.orgId), ne(s.appointments.status, 'cancelled'), ne(s.people.status, 'stopped'),
+    .where(and(eq(s.people.orgId, staff.orgId), ne(s.appointments.status, 'cancelled'), notInArray(s.people.status, s.GONE_STATUSES),
       gte(s.appointments.startsAt, from), lt(s.appointments.startsAt, to)))
     .orderBy(asc(s.appointments.startsAt));
   const days: CalendarDay[] = keys.map((key) => ({
@@ -50,7 +50,7 @@ export async function monthGrid(ctx: Ctx, staff: Staff, month: string | undefine
   const to = new Date(start.getTime() + (weeks * 7 + 1) * DAY);
   const rows = await ctx.db.select({ visit: s.appointments, personName: s.people.name }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
-    .where(and(eq(s.people.orgId, staff.orgId), ne(s.appointments.status, 'cancelled'), ne(s.people.status, 'stopped'),
+    .where(and(eq(s.people.orgId, staff.orgId), ne(s.appointments.status, 'cancelled'), notInArray(s.people.status, s.GONE_STATUSES),
       gte(s.appointments.startsAt, from), lt(s.appointments.startsAt, to)))
     .orderBy(asc(s.appointments.startsAt));
   const byDay = new Map<string, typeof rows>();

@@ -4,7 +4,9 @@ import { pgTable, serial, integer, text, boolean, timestamp, pgEnum, index, uniq
 import type { Hours } from '@/lib/hours';
 
 export const staffRole = pgEnum('staff_role', ['case_manager', 'program_manager', 'admin']);
-export const personStatus = pgEnum('person_status', ['pending', 'active', 'paused', 'stopped', 'unreachable']);
+export const personStatus = pgEnum('person_status', ['pending', 'active', 'paused', 'stopped', 'unreachable', 'closed']);
+/** People Anchor no longer works with: they texted STOP, or staff closed their case. Neither is messaged or listed. */
+export const GONE_STATUSES: ('stopped' | 'closed')[] = ['stopped', 'closed'];
 export const consentKind = pgEnum('consent_kind', ['grant', 'withdraw']);
 export const apptStatus = pgEnum('appt_status', ['scheduled', 'kept', 'missed', 'cancelled']);
 export const msgDirection = pgEnum('msg_direction', ['in', 'out']);
@@ -70,6 +72,11 @@ export const people = pgTable(
     caseManagerId: integer('case_manager_id').references(() => staff.id),
     // Added before release: nothing is texted or emailed until the release date, then the first messages go out and this clears.
     releaseHold: boolean('release_hold').notNull().default(false),
+    // A case staff closed (moved away, finished, no longer wants help). Texts stop and the person leaves every list; it can be reopened.
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    closedById: integer('closed_by_id').references(() => staff.id),
+    closeReason: text('close_reason'),
+    closeNote: text('close_note'),
   },
   (t) => [index('people_org_idx').on(t.orgId), uniqueIndex('people_org_phone_idx').on(t.orgId, t.phone), uniqueIndex('people_org_email_idx').on(t.orgId, t.email)],
 );

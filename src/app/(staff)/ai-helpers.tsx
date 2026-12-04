@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import {
-  aiApplyStep, aiCaseManager, aiClaim, aiCloseNote, aiHandoff, aiNextSteps, aiNoteDraft, aiPatterns, aiProviders, aiReply, aiSaveNote, aiSendReply,
+  aiApplyStep, aiCaseCloseNote, aiCaseManager, aiClaim, aiCloseNote, aiHandoff, aiNextSteps, aiNoteDraft, aiPatterns, aiProviders, aiReply, aiSaveNote, aiSendReply,
   aiSpanish, aiSummary, aiTriage, aiWeeklyBrief, aiWording,
   type AiResult,
 } from './ai-actions';
-import { addNoteEntry, setCaseManager } from './actions';
+import { addNoteEntry, closeCaseAction, setCaseManager } from './actions';
 
 const OFF = 'AI help is not turned on yet. A program manager adds the Anthropic key in the site settings.';
 const PRIVACY = 'Suggestions only. Names, phone numbers and emails are never sent.';
@@ -446,6 +446,52 @@ export function NoteComposer({ personId, tab, enabled }: { personId: number; tab
       {error && <p className="err" role="alert">{error}</p>}
       <p><button>Save note</button></p>
       {enabled && <p className="muted">{PRIVACY} Tidying uses only the words you typed, with names and numbers removed.</p>}
+    </form>
+  );
+}
+
+/** Closing a case: a reason and a written note are both required. AI can draft the note from the record and any jottings. */
+export function CloseCaseForm({ personId, reasons, min, max, enabled }: { personId: number; reasons: readonly string[]; min: number; max: number; enabled: boolean }) {
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const [ai, setAi] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, start] = useTransition();
+  const draft = () => start(async () => {
+    const r = await aiCaseCloseNote(personId, reason, note);
+    if (r.error) setError(r.error);
+    else { setError(''); setNote(r.text ?? ''); setAi(true); }
+  });
+  const short = note.trim().length < min;
+  return (
+    <form action={closeCaseAction}>
+      <input type="hidden" name="personId" value={personId} />
+      <input type="hidden" name="source" value={ai ? 'ai' : 'staff'} />
+      <label>Why is the case closing?
+        <select name="reason" required value={reason} onChange={(e) => setReason(e.target.value)}>
+          <option value="" disabled>Choose a reason</option>
+          {reasons.map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
+      </label>
+      <label>Closing note (required, no clinical details)
+        <textarea name="note" rows={5} minLength={min} maxLength={max} required value={note} onChange={(e) => setNote(e.target.value)}
+          placeholder="Why it is closing, where things stood, and anything the next person should know if it is reopened." />
+        <span className="muted">{note.trim().length} / {max} characters{short ? `, at least ${min}` : ''}</span>
+      </label>
+      {enabled && (
+        <p className="row" style={{ justifyContent: 'flex-start', gap: 8 }}>
+          <button type="button" className="alt small" disabled={busy || !reason} onClick={draft}>
+            <Sparkles aria-hidden size={14} /> {note.trim() ? 'Write it up from my jottings (AI)' : 'Draft from the record (AI)'}
+          </button>
+          {!reason && <span className="muted">Choose a reason first.</span>}
+        </p>
+      )}
+      {busy && <p className="muted">Writing…</p>}
+      {ai && <p className="info">This draft was written with AI help. Read it, correct anything, then close the case. The note will be marked as AI-assisted.</p>}
+      {error && <p className="err" role="alert">{error}</p>}
+      <p className="muted">Closing stops all texts and emails, closes their open alerts, and takes them off every working list. The record stays, and the case can be reopened.</p>
+      <p><button className="danger" disabled={!reason || short}>Close the case</button></p>
+      {enabled && <p className="muted">{PRIVACY}</p>}
     </form>
   );
 }

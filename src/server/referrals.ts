@@ -1,7 +1,7 @@
 // The path from "we referred them" to "they are still going a month later". A referral moves forward by itself as
 // visits are booked and recorded, and staff can move it by hand for the steps the app cannot see (the provider
 // accepted, put them on a waitlist, declined). Providers also record how many openings they have.
-import { and, asc, desc, eq, gte, inArray, lt, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import type { Ctx } from './ctx';
 import { audit, UserError, type Staff } from './common';
@@ -129,7 +129,7 @@ export async function listReferrals(ctx: Ctx, staff: Staff) {
   return ctx.db.select({ referral: s.referrals, personName: s.people.name, provider: s.providers }).from(s.referrals)
     .innerJoin(s.people, eq(s.people.id, s.referrals.personId))
     .leftJoin(s.providers, eq(s.providers.id, s.referrals.providerId))
-    .where(and(eq(s.referrals.orgId, staff.orgId), ne(s.people.status, 'stopped')))
+    .where(and(eq(s.referrals.orgId, staff.orgId), notInArray(s.people.status, s.GONE_STATUSES)))
     .orderBy(asc(s.referrals.statusChangedAt));
 }
 
@@ -175,7 +175,7 @@ export async function stuckReferrals(ctx: Ctx, staff: Staff) {
   const cutoff = new Date(ctx.now().getTime() - STUCK_AFTER_DAYS * DAY);
   return ctx.db.select({ referral: s.referrals, personName: s.people.name }).from(s.referrals)
     .innerJoin(s.people, eq(s.people.id, s.referrals.personId))
-    .where(and(eq(s.referrals.orgId, staff.orgId), inArray(s.referrals.status, BEFORE_INTAKE), lt(s.referrals.statusChangedAt, cutoff), ne(s.people.status, 'stopped')))
+    .where(and(eq(s.referrals.orgId, staff.orgId), inArray(s.referrals.status, BEFORE_INTAKE), lt(s.referrals.statusChangedAt, cutoff), notInArray(s.people.status, s.GONE_STATUSES)))
     .orderBy(asc(s.referrals.statusChangedAt));
 }
 

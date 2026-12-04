@@ -1,7 +1,7 @@
 // Before release. A person can be added while they are still inside, with their expected release date. Nothing is
 // texted or emailed until that day. Then the first messages go out together, the clock for check-ins starts, and the
 // person shows up on the release list with whether their first visit is booked and what could stand in the way.
-import { and, asc, eq, gte, isNotNull, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, isNotNull, lte, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { localDateKey } from '@/lib/time';
 import { audit, UserError, type Staff } from './common';
@@ -32,7 +32,7 @@ export const daysBetween = (from: string, to: string) => Math.round((Date.parse(
  */
 export async function releaseHeld(ctx: Ctx, personId: number): Promise<boolean> {
   const [person] = await ctx.db.update(s.people).set({ releaseHold: false })
-    .where(and(eq(s.people.id, personId), eq(s.people.releaseHold, true), ne(s.people.status, 'stopped'))).returning();
+    .where(and(eq(s.people.id, personId), eq(s.people.releaseHold, true), notInArray(s.people.status, s.GONE_STATUSES))).returning();
   if (!person) return false;
   let current = person;
   // Someone with a phone is already signed up, so their clock starts now. Someone added by email starts when they press Join.
@@ -79,7 +79,7 @@ export async function releasePipeline(ctx: Ctx, staff: Staff) {
   const back = new Date(ctx.now().getTime() - 10 * DAY).toISOString().slice(0, 10);
   const ahead = new Date(ctx.now().getTime() + 21 * DAY).toISOString().slice(0, 10);
   const people = (await ctx.db.select().from(s.people).where(and(eq(s.people.orgId, staff.orgId), isNotNull(s.people.releasedOn),
-    gte(s.people.releasedOn, back), lte(s.people.releasedOn, ahead), ne(s.people.status, 'stopped')))).filter((p) => !p.anonymizedAt);
+    gte(s.people.releasedOn, back), lte(s.people.releasedOn, ahead), notInArray(s.people.status, s.GONE_STATUSES)))).filter((p) => !p.anonymizedAt);
   if (!people.length) return { rows: [] as ReleaseRow[], dueOut: 0, dueOutBooked: 0, dueOutNoVisit: 0, outNoVisit: 0 };
   // Joined on the organization rather than listing ids, so the query stays small.
   const visits = await ctx.db.select({ personId: s.appointments.personId, startsAt: s.appointments.startsAt, status: s.appointments.status }).from(s.appointments)

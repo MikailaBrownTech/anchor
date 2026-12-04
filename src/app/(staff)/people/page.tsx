@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { UserPlus, Users } from 'lucide-react';
+import { Archive, UserPlus, Users } from 'lucide-react';
 import { fmtPhone } from '@/lib/phone';
-import { fmtWhen } from '@/lib/time';
+import { fmtDate, fmtWhen } from '@/lib/time';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { audit, caseload, staffNames } from '@/server/staff';
 import { awaitingEnrollment, stageText } from '@/server/waiting';
+import { closedCases } from '@/server/close-case';
 import { FilterList } from '../filter-list';
 import { Avatar, PageHead, StatusTag } from '../ui';
 
@@ -14,14 +15,14 @@ export const dynamic = 'force-dynamic';
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const staff = await requireStaff();
   const ctx = getCtx();
-  const [rows, waiting, names] = await Promise.all([caseload(ctx, staff), awaitingEnrollment(ctx, staff), staffNames(ctx, staff)]);
+  const [rows, waiting, names, closed] = await Promise.all([caseload(ctx, staff), awaitingEnrollment(ctx, staff), staffNames(ctx, staff), closedCases(ctx, staff)]);
   const waitingBy = new Map(waiting.map((w) => [w.person.id, w]));
   const show = (await searchParams).show === 'waiting' ? 'waiting' : 'all';
   await audit(ctx, staff, 'view.people');
 
   return (
     <>
-      <PageHead icon={Users} title={`Everyone (${rows.length})`} sub="People who have not texted STOP or withdrawn. Those needing action are first.">
+      <PageHead icon={Users} title={`Everyone (${rows.length})`} sub="People who have not texted STOP, withdrawn or had their case closed. Those needing action are first.">
         <Link className="btn" href="/people/new"><UserPlus aria-hidden size={18} /> Add a person</Link>
       </PageHead>
       <div className="card">
@@ -62,6 +63,21 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           }))}
         />
       </div>
+      {closed.length > 0 && (
+        <details className="card more" id="closed">
+          <summary><Archive aria-hidden size={18} /> Closed cases ({closed.length})</summary>
+          <p className="muted">Not texted and not on any working list. Open one to read the closing note or reopen it.</p>
+          <ul className="todo">
+            {closed.map((p) => (
+              <li key={p.id}>
+                <Link href={`/people/${p.id}`}><b>{p.name}</b></Link>
+                <span className="muted grow">{p.closeReason ?? 'Closed'}</span>
+                {p.closedAt && <span className="muted">{fmtDate(p.closedAt)}</span>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>
   );
 }

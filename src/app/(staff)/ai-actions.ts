@@ -3,7 +3,7 @@
 // AI helpers for staff. Each one signs the caller in first, and returns text for the screen to show.
 // Nothing here saves or sends anything: staff read it, edit it, and decide.
 import {
-  draftCloseNote, draftNoteEntry, handoffNote, outcomePatterns, spanishPreview, suggestCaseManager, suggestNextSteps, suggestProviders, suggestReply,
+  draftCaseCloseNote, draftCloseNote, draftNoteEntry, handoffNote, outcomePatterns, spanishPreview, suggestCaseManager, suggestNextSteps, suggestProviders, suggestReply,
   suggestWording, summarizePerson, triageAlerts, weeklyBrief, type NextStep, type Ranked,
 } from '@/server/ai';
 import { addNote } from '@/server/notes';
@@ -118,4 +118,8 @@ export async function aiClaim(alertId: number): Promise<AiResult> {
 
 export async function aiNoteDraft(personId: number, rough: string): Promise<AiResult> {
   return run(async (ctx, staff) => ({ text: await draftNoteEntry(ctx, staff, num(personId), String(rough ?? '').slice(0, 800)) }));
+}
+
+export async function aiCaseCloseNote(personId: number, reason: string, rough: string): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ text: await draftCaseCloseNote(ctx, staff, num(personId), String(reason ?? ''), String(rough ?? '').slice(0, 800)) }));
 }

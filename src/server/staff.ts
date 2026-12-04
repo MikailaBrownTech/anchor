@@ -1,7 +1,7 @@
 // Sprint 2: everything staff can do (US-6, 7, 8, 10, 12; FR-2, 9..11, 30..33). No web code here.
 // Every function takes the signed-in staff member and only touches their organization's data (FR-33),
 // and every view and change is written to the audit log (NFR-1).
-import { and, asc, desc, eq, gte, isNotNull, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNotNull, isNull, ne, sql, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { clevelandToUtc } from '@/lib/hours';
 import { PRIORITIES, priorityOf } from '@/lib/priority';
@@ -69,7 +69,7 @@ export async function getAlert(ctx: Ctx, staff: Staff, id: number) {
 /** Everyone not stopped, with people needing action first, then by next visit (FR-10). */
 export async function caseload(ctx: Ctx, staff: Staff) {
   const people = await ctx.db.select().from(s.people)
-    .where(and(eq(s.people.orgId, staff.orgId), ne(s.people.status, 'stopped')));
+    .where(and(eq(s.people.orgId, staff.orgId), notInArray(s.people.status, s.GONE_STATUSES)));
   const open = await ctx.db.select({ personId: s.alerts.personId, escalated: s.alerts.escalated }).from(s.alerts)
     .where(and(eq(s.alerts.orgId, staff.orgId), ne(s.alerts.status, 'closed')));
   const upcoming = await ctx.db.select({ personId: s.appointments.personId, startsAt: s.appointments.startsAt })
@@ -98,7 +98,7 @@ export async function todaysVisits(ctx: Ctx, staff: Staff) {
   const now = ctx.now().getTime();
   const rows = await ctx.db.select({ visit: s.appointments, personName: s.people.name }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
-    .where(and(eq(s.people.orgId, staff.orgId), ne(s.people.status, 'stopped'), ne(s.appointments.status, 'cancelled'),
+    .where(and(eq(s.people.orgId, staff.orgId), notInArray(s.people.status, s.GONE_STATUSES), ne(s.appointments.status, 'cancelled'),
       gte(s.appointments.startsAt, new Date(now - 36 * 3_600_000))))
     .orderBy(asc(s.appointments.startsAt));
   const today = localDateKey(ctx.now());
@@ -275,6 +275,7 @@ async function requireVisit(ctx: Ctx, staff: Staff, id: number, open: (a: Appoin
 export async function createAppointment(ctx: Ctx, staff: Staff, personId: number, input: AppointmentInput) {
   const person = await requirePerson(ctx, staff, personId);
   if (person.status === 'stopped') throw new UserError('This person texted STOP. They must text START to rejoin.');
+  if (person.status === 'closed') throw new UserError('This case is closed. Reopen it first.');
   const startsAt = parseWhen(ctx, input.when);
   const [appt] = await ctx.db.insert(s.appointments).values({ personId, startsAt, ...cleanFields(input) }).returning();
   // Staff have set a visit, so any half-finished time booking by text is over. Sign-up privacy questions stay open.
@@ -451,6 +452,7 @@ export type PersonChange =
 export async function updatePerson(ctx: Ctx, staff: Staff, id: number, change: PersonChange) {
   const person = await requirePerson(ctx, staff, id);
   if (person.status === 'stopped') throw new UserError('This person texted STOP. Their record cannot be changed.');
+  if (person.status === 'closed') throw new UserError('This case is closed. Reopen it to make changes.');
   const set = (values: Partial<typeof s.people.$inferInsert>) => ctx.db.update(s.people).set(values).where(eq(s.people.id, id)).returning();
 
   switch (change.type) {

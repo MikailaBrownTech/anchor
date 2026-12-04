@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  Bell, CalendarDays, ChevronRight, ClipboardList, Clock, FileText, Home, Mail, MessageSquare, Phone, Printer, Settings, ShieldCheck, StickyNote, TriangleAlert, Workflow, Trash2, UserCheck, UserRound,
+  Archive, Bell, CalendarDays, ChevronRight, ClipboardList, Clock, FileText, Home, Mail, MessageSquare, Phone, Printer, RotateCcw, Settings, ShieldCheck, StickyNote, TriangleAlert, Workflow, Trash2, UserCheck, UserRound,
 } from 'lucide-react';
 import { fmtPhone } from '@/lib/phone';
 import { fmtDate, fmtWhen } from '@/lib/time';
@@ -14,10 +14,11 @@ import { listProviders } from '@/server/providers';
 import { RIDE_KINDS, ridesForPerson, type RideKind } from '@/server/rides';
 import { BARRIERS, BARRIER_KINDS, BARRIER_STATUSES, isActive, listBarriers } from '@/server/barriers';
 import { REFERRAL_STATUSES, referralsForPerson, type ReferralStatus } from '@/server/referrals';
-import { CaseManagerSuggest, Handoff, NoteComposer, PersonSummary, ProviderSuggest } from '../../ai-helpers';
+import { CaseManagerSuggest, CloseCaseForm, Handoff, NoteComposer, PersonSummary, ProviderSuggest } from '../../ai-helpers';
 import { listNotes } from '@/server/notes';
+import { CLOSE_NOTE_MAX, CLOSE_NOTE_MIN, CLOSE_REASONS } from '@/server/close-case';
 import { VisitForm } from '../../visit-form';
-import { addReferralEntry, addVisit, changePerson, changeReferral, removeNoteEntry, saveBarrier, setCaseManager, startNow, changeVisit, removeData, requestDeletion } from '../../actions';
+import { addReferralEntry, addVisit, changePerson, reopenCaseAction, changeReferral, removeNoteEntry, saveBarrier, setCaseManager, startNow, changeVisit, removeData, requestDeletion } from '../../actions';
 import { ALERT_LABEL, AlertIcon, Avatar, cap, Message, Panel, StatusTag, type Flash } from '../../ui';
 
 export const dynamic = 'force-dynamic';
@@ -52,7 +53,8 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const done = appointments.filter((a) => a.status !== 'cancelled' && a.kind === 'treatment').sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime())[0];
   const lastVisit = done ? { provider: done.provider, type: done.type, place: done.place, phone: done.providerPhone, time: toLocalInput(done.startsAt).slice(11, 16) } : null;
   const q = await searchParams;
-  const stopped = person.status === 'stopped';
+  const closed = person.status === 'closed';
+  const stopped = person.status === 'stopped' || closed; // either way: no texts, no changes, no new visits
   const tabs = TABS.filter((t) => !(stopped && t.id === 'settings'));
   const tab = tabs.some((t) => t.id === q.tab) ? q.tab! : 'overview';
   const notes = tab === 'notes' ? await listNotes(ctx, staff, person.id) : [];
@@ -122,6 +124,19 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           <form action={startNow} className="row" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
             {hidden}
             <button className="alt small">They are out now: start texts</button>
+          </form>
+        </div>
+      )}
+
+      {closed && (
+        <div className="info closed-case" role="status">
+          <p><b>Case closed</b>{person.closedAt ? ` on ${fmtDate(person.closedAt)}` : ''}{person.closedById && names.get(person.closedById) ? ` by ${names.get(person.closedById)}` : ''}.
+            {person.closeReason ? <> Reason: <b>{person.closeReason}</b>.</> : null}</p>
+          {person.closeNote && <p className="close-note">{person.closeNote}</p>}
+          <p className="muted">No texts or emails go out, and they are off every working list. If they text in, an alert lets you know.</p>
+          <form action={reopenCaseAction} className="row" style={{ justifyContent: 'flex-start' }}>
+            {hidden}
+            <button className="alt small"><RotateCcw aria-hidden size={16} /> Reopen the case</button>
           </form>
         </div>
       )}
@@ -530,6 +545,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
                 <p className="muted">Stops all texts now. Only the person can rejoin, by texting START.</p>
                 <form action={changePerson}>{hidden}<button name="type" value="withdraw" className="danger">Yes, they withdrew</button></form>
               </details>
+            </Panel>
+            <Panel icon={Archive} title="Close the case" id="close">
+              <CloseCaseForm personId={person.id} reasons={CLOSE_REASONS} min={CLOSE_NOTE_MIN} max={CLOSE_NOTE_MAX} enabled={aiEnabled()} />
             </Panel>
           </div>
         </div>

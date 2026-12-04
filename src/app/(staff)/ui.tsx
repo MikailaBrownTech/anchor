@@ -1,6 +1,6 @@
 // Pieces shared by the staff screens.
 import {
-  Bell, Bus, CalendarCheck, CircleHelp, CircleX, MessageCircleQuestion, Phone, PhoneOff, Send, Trash2, UserPlus,
+  Archive, Bell, Bus, CalendarCheck, CircleHelp, CircleX, MessageCircleQuestion, Phone, PhoneOff, Send, Trash2, UserPlus,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -19,11 +19,12 @@ export const ALERT_LABEL: Record<string, string> = {
   wrong_number: 'Wrong phone or email',
   delete_request: 'Asked to remove their data',
   no_show: 'Did not make it',
+  closed_reply: 'Closed case texted in',
 };
 
 const ALERT_ICON: Record<string, LucideIcon> = {
   help: CircleHelp, no: CircleX, ride: Bus, missed: CalendarCheck, no_reply: Send, undelivered: PhoneOff,
-  no_show: CircleX, new_enrollment: UserPlus, unclear: MessageCircleQuestion, call_needed: Phone, wrong_number: PhoneOff, delete_request: Trash2,
+  no_show: CircleX, new_enrollment: UserPlus, unclear: MessageCircleQuestion, call_needed: Phone, wrong_number: PhoneOff, delete_request: Trash2, closed_reply: Archive,
 };
 
 export function AlertIcon({ kind, size = 20 }: { kind: string; size?: number }) {
@@ -55,7 +56,7 @@ export function AlertTags({ alert, now }: { alert: AlertFlags; now: Date }) {
   );
 }
 
-const STATUS_TONE: Record<string, string> = { active: 'good', pending: 'warn', paused: 'warn', unreachable: 'hot', stopped: '' };
+const STATUS_TONE: Record<string, string> = { active: 'good', pending: 'warn', paused: 'warn', unreachable: 'hot', stopped: '', closed: '' };
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function StatusTag({ status }: { status: string }) {

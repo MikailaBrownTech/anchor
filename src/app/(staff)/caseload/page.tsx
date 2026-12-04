@@ -212,7 +212,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   </li>
                 ))}
               </ul>
-              {slipping.length > 6 && <p className="muted">And {slipping.length - 6} more. See Everyone for the full list.</p>}
+              <p><Link className="btn alt small" href="/at-risk">See all {slipping.length}{slipping.length > 6 ? ` (${slipping.length - 6} more)` : ''}</Link></p>
             </More>
           )}
 

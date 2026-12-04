@@ -34,7 +34,7 @@ export async function pickCaseManager(ctx: Ctx, orgId: number): Promise<number |
     .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, 'case_manager'), isNotNull(s.staff.authUserId)));
   if (!team.length) return null;
   const people = await ctx.db.select({ cm: s.people.caseManagerId }).from(s.people)
-    .where(and(eq(s.people.orgId, orgId), notInArray(s.people.status, ['stopped']), isNotNull(s.people.caseManagerId)));
+    .where(and(eq(s.people.orgId, orgId), notInArray(s.people.status, s.GONE_STATUSES), isNotNull(s.people.caseManagerId)));
   const load = (id: number) => people.filter((p) => p.cm === id).length;
   return team.map((m) => m.id).sort((a, b) => load(a) - load(b) || a - b)[0];
 }

@@ -10,6 +10,7 @@ import { and, eq, gte, like } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { localDateKey } from '@/lib/time';
 import type { Ctx } from './ctx';
+import { isCloseReason } from './close-case';
 import { patternData } from './patterns';
 import { REPLY_KEYS, type ReplyKey } from './replies';
 import { listProviders } from './providers';
@@ -281,7 +282,7 @@ export async function suggestCaseManager(ctx: Ctx, staff: Staff, personId: numbe
   const alerts = (await ctx.db.select().from(s.alerts).where(eq(s.alerts.orgId, staff.orgId))).filter((a) => a.status !== 'closed');
   const now = ctx.now().getTime();
   const record = await personRecord(ctx, staff, personId);
-  const lines = team.map((m, i) => `Case manager ${i + 1}: ${people.filter((p) => p.caseManagerId === m.id && p.status !== 'stopped').length} people, ${alerts.filter((a) => a.ownerId === m.id).length} open alerts, ${alerts.filter((a) => a.ownerId === m.id && a.dueAt && a.dueAt.getTime() < now).length} overdue`);
+  const lines = team.map((m, i) => `Case manager ${i + 1}: ${people.filter((p) => p.caseManagerId === m.id && p.status !== 'stopped' && p.status !== 'closed').length} people, ${alerts.filter((a) => a.ownerId === m.id).length} open alerts, ${alerts.filter((a) => a.ownerId === m.id && a.dueAt && a.dueAt.getTime() < now).length} overdue`);
   const visits = record?.appointments ?? [];
   const facts = `This person: ${record?.alerts.length ?? 0} open alerts, visits missed ${visits.filter((v) => v.status === 'missed').length}, next visit ${visits.find((v) => v.status === 'scheduled' && v.startsAt.getTime() > now) ? 'booked' : 'none'}. Currently ${person.caseManagerId ? 'has' : 'has no'} case manager.`;
   const text = await ask(
@@ -425,5 +426,38 @@ export async function draftNoteEntry(ctx: Ctx, staff: Staff, personId: number, r
     `${HOUSE_RULES}\nWrite a case note a case manager can save to a person's record. Two to four plain sentences, dated facts only, nothing clinical, no names or numbers. ${jot ? 'Use only what the jottings say; do not add anything.' : 'Summarize only what the facts say.'} Output the note and nothing else.`,
     facts, 2000);
   await audit(ctx, staff, 'ai.note_entry', personId);
+  return scrub(text, [person.name], 900).replace(/^["']|["']$/g, '');
+}
+
+// ---- 13. A closing note for a case --------------------------------------------------------------------------
+
+/**
+ * A draft of the note required to close a case, from the reason chosen, any jottings, and counts from the record (time
+ * in the program, visits kept and missed, open barriers, last reply). Staff read, edit and save it; closing still needs their click.
+ */
+export async function draftCaseCloseNote(ctx: Ctx, staff: Staff, personId: number, reason: string, rough: string): Promise<string> {
+  await checkLimit(ctx, staff);
+  const person = await getPerson(ctx, staff, personId);
+  const record = await personRecord(ctx, staff, personId);
+  if (!person || !record) throw new UserError('Person not found.');
+  if (!isCloseReason(reason)) throw new UserError('Choose why the case is closing first.');
+  const jot = scrub(rough ?? '', [person.name], 800).trim();
+  const treatment = record.appointments.filter((v) => v.kind === 'treatment');
+  const n = (st: string) => treatment.filter((v) => v.status === st).length;
+  const barriers = await ctx.db.select({ kind: s.barriers.kind, status: s.barriers.status }).from(s.barriers).where(eq(s.barriers.personId, personId));
+  const openBarriers = barriers.filter((b) => b.status === 'open' || b.status === 'in_progress').map((b) => b.kind);
+  const lastIn = record.messages.filter((m) => m.direction === 'in').map((m) => m.at).sort((a, b) => b.getTime() - a.getTime())[0];
+  const facts = [
+    `Reason for closing: ${reason}.`,
+    `In the program since: ${person.activatedAt ? ago(ctx, person.activatedAt) : 'never joined'}.`,
+    `Treatment visits: ${n('kept')} kept, ${n('missed')} missed, ${n('scheduled')} still booked.`,
+    `Open barriers: ${openBarriers.join(', ') || 'none'}.`,
+    `Last message from them: ${lastIn ? ago(ctx, lastIn) : 'none'}.`,
+    jot ? `Staff jottings: ${jot}` : '',
+  ].filter(Boolean).join('\n');
+  const text = await ask(
+    `${HOUSE_RULES}\nWrite the note a case manager saves when closing a person's case. Two to four plain sentences: why it is closing, where things stood, and anything the next person should know if the case is reopened. Past tense, nothing clinical, no names or numbers. Use only the facts given; do not invent anything. Output the note and nothing else.`,
+    facts, 2000);
+  await audit(ctx, staff, 'ai.case_close_note', personId);
   return scrub(text, [person.name], 900).replace(/^["']|["']$/g, '');
 }

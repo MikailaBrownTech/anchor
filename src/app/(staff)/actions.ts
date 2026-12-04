@@ -10,6 +10,7 @@ import type { Ctx } from '@/server/ctx';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
+import { closeCase, reopenCase } from '@/server/close-case';
 import { removeProvider, saveProvider, updateProvider } from '@/server/providers';
 import { setBarrier } from '@/server/barriers';
 import { addNote, deleteNote } from '@/server/notes';
@@ -304,4 +305,20 @@ export async function saveOpenings(f: FormData) {
   const providerId = id(f, 'providerId');
   const raw = str(f, 'openings').trim();
   await act(backTo(f, '/providers'), 'Openings saved.', (ctx, staff) => setOpenings(ctx, staff, providerId, raw === '' ? null : Number(raw)));
+}
+
+export async function closeCaseAction(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(`/people/${personId}`, 'Case closed. Texts have stopped.', (ctx, staff) =>
+    closeCase(ctx, staff, personId, str(f, 'reason'), str(f, 'note'), str(f, 'source') === 'ai' ? 'ai' : 'staff'));
+}
+
+export async function reopenCaseAction(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(`/people/${personId}`, 'Case reopened.', (ctx, staff) => reopenCase(ctx, staff, personId));
+}
+
+export async function reachOutFromList(f: FormData) {
+  const personId = id(f, 'personId');
+  await act('/at-risk', 'Done.', (ctx, staff) => reachOut(ctx, staff, personId));
 }

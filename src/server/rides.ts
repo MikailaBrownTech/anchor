@@ -1,7 +1,7 @@
 // Rides: a record of each bus pass or ride arranged, so they can be counted, nothing is arranged twice, and visits
 // that still need one can be found before the day. The pickup place and note are for staff only: they are never put
 // in a text, an email, a plan page or anything sent to the AI.
-import { and, asc, desc, eq, gte, inArray, lt, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { clevelandToUtc } from '@/lib/hours';
 import type { Ctx } from './ctx';
@@ -105,7 +105,7 @@ export async function ridesToArrange(ctx: Ctx, staff: Staff, withinDays = 3) {
   const visits = await ctx.db.select({ visit: s.appointments, personName: s.people.name }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
     .where(and(eq(s.people.orgId, staff.orgId), eq(s.appointments.status, 'scheduled'), eq(s.appointments.kind, 'treatment'),
-      ne(s.people.status, 'stopped'), gte(s.appointments.startsAt, now), lt(s.appointments.startsAt, new Date(now.getTime() + withinDays * DAY))))
+      notInArray(s.people.status, s.GONE_STATUSES), gte(s.appointments.startsAt, now), lt(s.appointments.startsAt, new Date(now.getTime() + withinDays * DAY))))
     .orderBy(asc(s.appointments.startsAt));
   if (!visits.length) return [];
   const missedForRide = new Set((await ctx.db.select({ personId: s.appointments.personId }).from(s.appointments)

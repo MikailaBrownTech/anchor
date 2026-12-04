@@ -141,7 +141,7 @@ async function orgFor(ctx: Ctx, orgId: number) {
  */
 export async function sendText(ctx: Ctx, person: Person, kind: string, message: string | Message, opts: { force?: boolean } = {}) {
   const [fresh] = await ctx.db.select().from(s.people).where(eq(s.people.id, person.id));
-  if (!fresh || fresh.status === 'stopped') return null;
+  if (!fresh || fresh.status === 'stopped' || fresh.status === 'closed') return null;
   if (fresh.releaseHold) return null; // added before release: nothing is sent, not even by force, until the release date
   if (!opts.force && (fresh.status !== 'active' || fresh.callsOnly)) return null;
   if (!fresh.phone) {
@@ -364,7 +364,9 @@ export async function activate(ctx: Ctx, person: Person, by: string): Promise<Pe
 
 /** Withdraw by STOP or staff. Stops texts at once and keeps the record for the retention rule (FR-35). */
 export async function withdraw(ctx: Ctx, person: Person, by: string) {
-  await ctx.db.update(s.people).set({ status: 'stopped', chatState: null, chatData: null }).where(eq(s.people.id, person.id));
+  // A closed case stays closed (it is still not messaged); the withdrawal is recorded, so reopening it leaves them stopped.
+  const status = person.status === 'closed' ? 'closed' : 'stopped';
+  await ctx.db.update(s.people).set({ status, chatState: null, chatData: null }).where(eq(s.people.id, person.id));
   await recordConsent(ctx, person, 'withdraw', by);
 }
 
@@ -462,6 +464,12 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
   if (STOP_WORDS.has(word)) {
     if (person && person.status !== 'stopped') await withdraw(ctx, person, 'person by text');
     return; // carriers send the unsubscribe confirmation; we stay silent (FR-5)
+  }
+
+  // A closed case gets no reply from Anchor, but staff hear that they reached out, so they can reopen it.
+  if (person?.status === 'closed') {
+    await createAlert(ctx, person, 'closed_reply', 'Their case is closed, and they texted in. Read it, then reopen the case if they want help again.');
+    return;
   }
 
   if (word === 'START') {

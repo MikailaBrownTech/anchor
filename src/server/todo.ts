@@ -1,6 +1,6 @@
 // What needs doing today, worked out from the records. Nothing is typed in or ticked off: an item
 // disappears when the work behind it is done.
-import { and, asc, eq, gt, isNotNull, lt, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, lt, lte, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { fmtWhen } from '@/lib/time';
 import { needsAttention } from './at-risk';
@@ -34,7 +34,7 @@ export async function todoList(ctx: Ctx, staff: Staff): Promise<Todo[]> {
     if (late) out.push({ id: 'overdue', label: `Check ${count(late, 'overdue alert')}`, href: '/caseload?show=overdue#alerts', urgent: true });
   }
 
-  const ours = and(eq(s.people.orgId, staff.orgId), ne(s.people.status, 'stopped'));
+  const ours = and(eq(s.people.orgId, staff.orgId), notInArray(s.people.status, s.GONE_STATUSES));
   const visits = (...where: Parameters<typeof and>) => ctx.db.select({ visit: s.appointments, name: s.people.name }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId)).where(and(ours, ...where)).orderBy(asc(s.appointments.startsAt));
 
@@ -59,7 +59,7 @@ export async function todoList(ctx: Ctx, staff: Staff): Promise<Todo[]> {
   if (stuck) out.push({ id: 'referrals', label: `${count(stuck, 'referral')} still waiting on a next step`, detail: 'More than 3 days', href: '/referrals' });
 
   const slipping = (await needsAttention(ctx, staff)).length;
-  if (slipping) out.push({ id: 'attention', label: `Check in with ${count(slipping, 'person', 'people')} who may be slipping away`, href: '/caseload#attention' });
+  if (slipping) out.push({ id: 'attention', label: `Check in with ${count(slipping, 'person', 'people')} who may be slipping away`, href: '/at-risk' });
 
   const waiting = await ctx.db.select({ id: s.people.id, name: s.people.name }).from(s.people).where(and(
     eq(s.people.orgId, staff.orgId), eq(s.people.status, 'pending'), isNotNull(s.people.email), lt(s.people.createdAt, new Date(now - 2 * DAY))));

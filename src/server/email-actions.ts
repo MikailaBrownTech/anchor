@@ -27,13 +27,13 @@ export async function emailPage(ctx: Ctx, token: string) {
   const person = await readEmailToken(ctx, token);
   if (!person) return null;
   const [org] = await ctx.db.select().from(s.orgs).where(eq(s.orgs.id, person.orgId));
-  const joined = person.status !== 'pending' && person.status !== 'stopped';
+  const joined = person.status !== 'pending' && person.status !== 'stopped' && person.status !== 'closed';
   const next = joined ? await nextAppointment(ctx, person.id) : null;
   const asking = joined && person.chatState === 'awaiting_attendance' ? await attendanceVisit(ctx, person) : null;
   return {
     status: person.status,
     joined,
-    canJoin: !joined && !person.deletionRequestedAt,
+    canJoin: !joined && !person.deletionRequestedAt && person.status !== 'closed',
     checkingIn: joined && checkInOpen(ctx, person.lastCheckInAt),
     staff: staffLine(org, ctx.now()),
     next: next ? { startsAt: next.startsAt, byPhone: next.place === PHONE_PLACE } : null,
@@ -46,7 +46,7 @@ export async function emailPage(ctx: Ctx, token: string) {
 export async function emailAction(ctx: Ctx, token: string, action: EmailAction): Promise<boolean> {
   let person = await readEmailToken(ctx, token);
   if (!person) return false;
-  const joined = person.status !== 'pending' && person.status !== 'stopped';
+  const joined = person.status !== 'pending' && person.status !== 'stopped' && person.status !== 'closed';
 
   if (action === 'wrong') {
     // Someone else's inbox: forget the address and everything sent to it, and ask staff for the right one.
@@ -56,6 +56,7 @@ export async function emailAction(ctx: Ctx, token: string, action: EmailAction):
     await createAlert(ctx, { ...person, email: null }, 'wrong_number', 'The owner of this email says it is the wrong person. Get the right contact.');
     return true;
   }
+  if (person.status === 'closed' && action !== 'stop') return false; // staff closed the case: only STOP still works
   if (action !== 'join' && action !== 'stop' && !joined) return false;
   if (action === 'join' && joined) return true; // pressed twice
   if (action === 'join' && person.deletionRequestedAt) return false; // their data is waiting to be removed

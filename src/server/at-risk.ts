@@ -12,7 +12,8 @@ const DAY = 86_400_000;
 export const NEEDS = { missedWithinDays: 30, noVisitAfterDays: 2, repeatGapMs: 4 * 3_600_000 };
 
 type Person = typeof s.people.$inferSelect;
-export type AtRisk = { person: Person; reasons: string[]; score: number; canReach: boolean };
+export type RiskKind = 'not_answering' | 'missed' | 'no_visit';
+export type AtRisk = { person: Person; reasons: string[]; kinds: RiskKind[]; score: number; canReach: boolean };
 
 const canMessage = (p: Person) => p.status === 'active' && !p.callsOnly && !!(p.phone || p.email);
 
@@ -36,17 +37,18 @@ export async function needsAttention(ctx: Ctx, staff: Staff): Promise<AtRisk[]> 
     const mine = visits.filter((v) => v.personId === person.id);
     const upcoming = mine.some((v) => v.status === 'scheduled' && v.startsAt.getTime() > now - 3 * 3_600_000);
     const reasons: string[] = [];
+    const kinds: RiskKind[] = [];
     let score = 0;
 
-    if (person.status === 'unreachable') { reasons.push('Has not answered several messages'); score += 3; }
+    if (person.status === 'unreachable') { reasons.push('Has not answered several messages'); score += 3; kinds.push('not_answering'); }
     const lastMiss = mine.filter((v) => v.status === 'missed').map((v) => v.startsAt.getTime()).sort((a, b) => b - a)[0];
     if (lastMiss && now - lastMiss <= NEEDS.missedWithinDays * DAY && !upcoming) {
-      reasons.push(`Missed a visit on ${fmtDate(new Date(lastMiss))} and nothing is booked`); score += 3;
+      reasons.push(`Missed a visit on ${fmtDate(new Date(lastMiss))} and nothing is booked`); score += 3; kinds.push('missed');
     }
     if (!mine.length && person.activatedAt && now - person.activatedAt.getTime() >= NEEDS.noVisitAfterDays * DAY) {
-      reasons.push('Joined, and no visit has been booked'); score += 2;
+      reasons.push('Joined, and no visit has been booked'); score += 2; kinds.push('no_visit');
     }
-    if (reasons.length) out.push({ person, reasons, score, canReach: canMessage(person) });
+    if (reasons.length) out.push({ person, reasons, kinds, score, canReach: canMessage(person) });
   }
   return out.sort((a, b) => b.score - a.score || a.person.name.localeCompare(b.person.name));
 }
