@@ -9,7 +9,9 @@ import { makePlanToken } from '@/server/plan-token';
 import { emailIsLive, getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { canManage, FAILURE_REASONS, personRecord, toLocalInput } from '@/server/staff';
+import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
+import { PersonSummary } from '../../ai-helpers';
 import { VisitForm } from '../../visit-form';
 import { addVisit, changePerson, changeVisit, removeData, requestDeletion } from '../../actions';
 import { ALERT_LABEL, AlertIcon, Avatar, cap, Message, Panel, StatusTag, type Flash } from '../../ui';
@@ -110,6 +112,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
       {tab === 'overview' && (
         <div className="cols three">
           <div>
+            <Panel icon={UserRound} title="Summary">
+              <PersonSummary personId={person.id} enabled={aiEnabled()} />
+            </Panel>
             <Panel icon={UserRound} title="At a glance">
               <dl className="facts">
                 <div><dt>Status</dt><dd><StatusTag status={person.status} /></dd></div>

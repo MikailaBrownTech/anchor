@@ -98,6 +98,13 @@ Staff add an email instead of a phone. The person gets an invitation and joins b
 - Delivery is not tracked, so unanswered emails do not raise "no reply" alerts.
 - Email addresses go beyond the PRD data list (NFR-2). Update it and include email in the legal review.
 
+## AI help for staff
+Off until `ANTHROPIC_API_KEY` is set (in Vercel, then redeploy). It only suggests; staff read, edit and decide, and it never sends anything to anyone.
+- **Suggest next steps** on an alert, **draft the note** when closing one, **suggest wording** for a text message (it must still pass the usual wording checks, and a program manager still approves it), and a **plain summary** of a person.
+- **Privacy:** names, phone numbers, emails and links are removed before anything is sent (`src/server/ai.ts`, `scrub`). Texts a person wrote are never sent, only counts and dates. Each use is written to the audit log with what it was for, not what was said. Limited to 40 uses an hour per staff member.
+- Anything sent goes to Anthropic, so include it in the legal review and check Anthropic's data terms before real use. Demo data only until then.
+- Model: `claude-opus-5-5` by default, with the server-side refusal fallback. `AI_MODEL` changes it.
+
 ## Keeping and removing data
 Proposed periods from the PRD, **awaiting legal approval**: remove within 30 days of a request, or after 12 months without contact. Removing deletes the name, number, texts, notes, visit places and release date; counts and the audit log stay.
 - Staff record a request on the person's page. Texts stop at once and upcoming visits are cancelled in Anchor, without a text. The request shows as overdue only after 30 days.

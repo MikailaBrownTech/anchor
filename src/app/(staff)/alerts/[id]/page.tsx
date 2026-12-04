@@ -7,7 +7,9 @@ import { actionsFor } from '@/server/quick-actions';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { alertContext, assignableStaff, audit, canManage, FAILURE_REASONS, getAlert, listAlerts, toLocalInput } from '@/server/staff';
+import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
+import { CloseNote, NextSteps } from '../../ai-helpers';
 import { VisitForm } from '../../visit-form';
 import { addVisit, assignAlert, changeDue, claimAlert, closeAlert, markAlertDone, runQuickAction } from '../../actions';
 import { FilterList } from '../../filter-list';
@@ -112,6 +114,12 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
             <div className="tile"><div><div className="tile-label">Escalation</div><b>{alert.escalated ? 'Escalated' : 'Not escalated'}</b></div></div>
           </div>
 
+          {alert.status !== 'closed' && (
+            <Panel icon={FileText} title="Not sure what to do?">
+              <NextSteps alertId={alert.id} enabled={aiEnabled()} />
+            </Panel>
+          )}
+
           <Panel icon={FileText} title="Request details">
             <p>{alert.reason}</p>
             <p className="muted">Raised {fmtWhen(alert.createdAt)}{alert.afterHours ? ' · Arrived after hours' : ''}</p>
@@ -163,7 +171,7 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
           {mayClose && (
             <form action={closeAlert}>
               <input type="hidden" name="alertId" value={alert.id} />
-              <label>What did you do? (no clinical details)<textarea name="action" rows={4} maxLength={500} required /></label>
+              <CloseNote alertId={alert.id} enabled={aiEnabled()} />
               <label>
                 Reason a visit was missed, if it was
                 <select name="failureReason" defaultValue="">

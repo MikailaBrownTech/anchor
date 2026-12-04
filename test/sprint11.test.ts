@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import * as ops from '@/server/staff';
 import { listProviders, removeProvider, saveProvider } from '@/server/providers';
+import { draftCloseNote, scrub, suggestNextSteps, suggestWording } from '@/server/ai';
 import { weekOfVisits } from '@/server/calendar';
 import { awaitingEnrollment } from '@/server/waiting';
 import { PHONE_PLACE } from '@/server/booking';
@@ -130,5 +131,30 @@ describe('saved providers', () => {
     await expect(removeProvider(x.t.ctx, x.dana, a.id)).rejects.toThrow(/program manager/);
     await removeProvider(x.t.ctx, x.priya, a.id);
     expect(await listProviders(x.t.ctx, x.dana)).toHaveLength(0);
+  });
+});
+
+describe('AI help (no network)', () => {
+  it('scrub removes names, numbers, emails and links', () => {
+    const out = scrub('Maria Lopez called 216-555-0142 or maria@x.org, see https://x.org/a. Lopez said no.', ['Maria Lopez']);
+    expect(out).not.toMatch(/Maria|Lopez|216|0142|@|https/);
+    expect(out).toContain('[name]');
+    expect(out).toContain('[number]');
+  });
+  it('keeps short safety numbers', () => {
+    expect(scrub('Call 988 or 911, or 211.')).toBe('Call 988 or 911, or 211.');
+  });
+  it('says plainly when no key is set, and never reaches out', async () => {
+    const was = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    try {
+      const x = await setup();
+      await expect(suggestNextSteps(x.t.ctx, x.dana, x.alert.id)).rejects.toThrow(/not turned on/);
+      await expect(suggestWording(x.t.ctx, x.dana, 'check_in', 'Hi', '')).rejects.toThrow(/not turned on/);
+    } finally { if (was !== undefined) process.env.ANTHROPIC_API_KEY = was; }
+  });
+  it('a close note needs something ticked, and only known choices count', async () => {
+    const x = await setup();
+    await expect(draftCloseNote(x.t.ctx, x.dana, x.alert.id, ['Made something up'], '')).rejects.toThrow(/Tick what you did/);
   });
 });

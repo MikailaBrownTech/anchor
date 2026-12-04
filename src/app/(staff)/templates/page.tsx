@@ -8,7 +8,8 @@ import { fill, listTemplates, MAX_LENGTH } from '@/server/templates';
 import { approveWording, saveTemplate } from '../actions';
 import { FilterList } from '../filter-list';
 import { cap, Message, PageHead, Panel, type Flash } from '../ui';
-import { WordingBox } from './wording-box';
+import { aiEnabled } from '@/server/ai';
+import { AiWordingBox } from '../ai-helpers';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,7 +96,7 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
               </div>
               <form action={saveTemplate}>
                 <input type="hidden" name="key" value={t.key} />
-                <WordingBox key={current} start={current} max={MAX_LENGTH} />
+                <AiWordingBox key={current} keyName={t.key} start={current} max={MAX_LENGTH} enabled={aiEnabled()} />
                 <p className="muted">
                   Keep words in {'{braces}'} and reply words such as HELP. Never name a service or place. Use plain words.
                 </p>
