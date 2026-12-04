@@ -190,3 +190,10 @@
   .app .content { max-width: none; padding: 0; }
   .app .tile, .app .bars .fill { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+.app .more { padding-top: 14px; padding-bottom: 14px; }
+.app .more > summary { cursor: pointer; font-weight: 700; display: flex; align-items: center; gap: 8px; list-style: none; }
+.app .more > summary::-webkit-details-marker { display: none; }
+.app .more > summary::after { content: '+'; margin-left: auto; font-size: 1.2rem; }
+.app .more[open] > summary::after { content: '2'; }
+.app .more[open] > summary { margin-bottom: 12px; }

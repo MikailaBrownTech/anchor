@@ -5,15 +5,18 @@ import { fmtWhen } from '@/lib/time';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { audit, caseload } from '@/server/staff';
+import { awaitingEnrollment, stageText } from '@/server/waiting';
 import { FilterList } from '../filter-list';
 import { Avatar, PageHead, StatusTag } from '../ui';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PeoplePage() {
+export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const staff = await requireStaff();
   const ctx = getCtx();
-  const rows = await caseload(ctx, staff);
+  const [rows, waiting] = await Promise.all([caseload(ctx, staff), awaitingEnrollment(ctx, staff)]);
+  const waitingBy = new Map(waiting.map((w) => [w.person.id, w]));
+  const show = (await searchParams).show === 'waiting' ? 'waiting' : 'all';
   await audit(ctx, staff, 'view.people');
 
   return (
@@ -23,17 +26,19 @@ export default async function PeoplePage() {
       </PageHead>
       <div className="card">
         <FilterList
+          key={show}
+          initial={show}
           label="Search by name, phone or email"
           empty="No one yet."
           filters={[
-            { id: 'action', label: 'Needs action' }, { id: 'active', label: 'Active' }, { id: 'pending', label: 'Pending' },
+            { id: 'waiting', label: 'Waiting to enroll' }, { id: 'action', label: 'Needs action' }, { id: 'active', label: 'Active' }, { id: 'pending', label: 'Pending' },
             { id: 'paused', label: 'Paused' }, { id: 'unreachable', label: 'Unreachable' },
           ]}
           columns={['Person', 'Contact', 'Next visit', 'Status']}
           items={rows.map(({ person, openAlerts, nextAt }) => ({
             id: person.id,
             search: `${person.name} ${person.phone ?? ''} ${person.email ?? ''}`,
-            tags: [person.status, ...(openAlerts ? ['action'] : [])],
+            tags: [person.status, ...(openAlerts ? ['action'] : []), ...(waitingBy.has(person.id) ? ['waiting'] : [])],
             node: (
               <tr>
                 <td>
@@ -48,6 +53,7 @@ export default async function PeoplePage() {
                   <span className="tags">
                     <StatusTag status={person.status} />
                     {openAlerts > 0 && <span className="tag hot">Needs action</span>}
+                    {waitingBy.has(person.id) && <span className="tag warn">{stageText(waitingBy.get(person.id)!)}</span>}
                   </span>
                 </td>
               </tr>

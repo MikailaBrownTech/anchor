@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import * as ops from '@/server/staff';
+import { awaitingEnrollment } from '@/server/waiting';
+import { PHONE_PLACE } from '@/server/booking';
 import { inTextingHours } from '@/server/auto-texts';
 import { clevelandToUtc } from '@/lib/hours';
 import { createTestDb, makeTestCtx, seedOrg, MON_1PM } from './helpers/testdb';
@@ -62,5 +64,32 @@ describe('texting hours', () => {
     const was = process.env.QUIET_HOURS;
     delete process.env.QUIET_HOURS;
     try { expect(inTextingHours(night)).toBe(true); } finally { if (was !== undefined) process.env.QUIET_HOURS = was; }
+  });
+});
+
+describe('waiting to enroll', () => {
+  it('lists people with no treatment visit, and shows what they asked for', async () => {
+    const x = await setup();
+    const [person] = await x.t.ctx.db.select().from(s.people);
+    await x.t.ctx.db.delete(s.appointments);
+    let list = await awaitingEnrollment(x.t.ctx, x.priya);
+    expect(list.map((w) => w.person.id)).toContain(person.id);
+    expect(list.find((w) => w.person.id === person.id)!.stage).toBe('not started');
+
+    await x.t.ctx.db.insert(s.appointments).values({
+      personId: person.id, provider: 'Case manager', type: 'Phone call', kind: 'contact', place: PHONE_PLACE,
+      startsAt: new Date(x.t.ctx.now().getTime() + 86_400_000),
+    });
+    list = await awaitingEnrollment(x.t.ctx, x.priya);
+    const row = list.find((w) => w.person.id === person.id)!;
+    expect(row.stage).toBe('booked');
+    expect(row.wants).toBe('phone');
+
+    await x.t.ctx.db.insert(s.appointments).values({
+      personId: person.id, provider: 'Clinic', kind: 'treatment', place: '1 Main St',
+      startsAt: new Date(x.t.ctx.now().getTime() + 3 * 86_400_000),
+    });
+    list = await awaitingEnrollment(x.t.ctx, x.priya);
+    expect(list.map((w) => w.person.id)).not.toContain(person.id);
   });
 });
