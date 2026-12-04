@@ -24,7 +24,25 @@ const store = {
 
 type Box = { top: number; left: number; width: number; height: number };
 const POP_WIDTH = 360;
-const POP_HEIGHT = 250; // a safe estimate for placing the card; it only has to fit on screen
+const POP_HEIGHT = 250; // used until the card has been measured
+const GAP = 14;
+const EDGE = 12;
+
+/** Where the card goes: below, above, right or left of the target, whichever fits without covering it. When the target
+ *  is too big for any of those, the card sits in the bottom-right corner, out of the middle of the screen. */
+function place(box: Box, w: number, h: number, vw: number, vh: number): React.CSSProperties {
+  const clampX = (x: number) => Math.min(Math.max(EDGE, x), vw - w - EDGE);
+  const clampY = (y: number) => Math.min(Math.max(EDGE, y), vh - h - EDGE);
+  const below = box.top + box.height + GAP;
+  if (below + h <= vh - EDGE) return { top: below, left: clampX(box.left) };
+  const above = box.top - GAP - h;
+  if (above >= EDGE) return { top: above, left: clampX(box.left) };
+  const right = box.left + box.width + GAP;
+  if (right + w <= vw - EDGE) return { top: clampY(box.top), left: right };
+  const left = box.left - GAP - w;
+  if (left >= EDGE) return { top: clampY(box.top), left };
+  return { bottom: EDGE + 8, right: EDGE + 8 };
+}
 
 /** Only the steps whose target is on the page now. A step with no target always stays. */
 const available = (steps: Step[]) => steps.filter((s) => !s.target || document.querySelector(s.target));
@@ -53,6 +71,8 @@ export function TourHost() {
   const [box, setBox] = useState<Box | null>(null);
   const [never, setNever] = useState(false);
   const primary = useRef<HTMLButtonElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const [cardH, setCardH] = useState(POP_HEIGHT);
 
   const start = useCallback((force: boolean) => {
     if (demoOn.current) return;
@@ -155,6 +175,12 @@ export function TourHost() {
     setI(i - 1);
   };
 
+  // The card's real height, so placement never guesses (the demo card is taller than a page-tour card).
+  useEffect(() => {
+    const h = card.current?.offsetHeight;
+    if (h && Math.abs(h - cardH) > 2) setCardH(h);
+  }, [run, i, ready, never, cardH]);
+
   // Keyboard: arrows move, Escape closes. Focus goes to the main button on each step.
   useEffect(() => {
     if (!run) return;
@@ -175,17 +201,14 @@ export function TourHost() {
   const vh = typeof window === 'undefined' ? 800 : window.innerHeight;
   const width = Math.min(POP_WIDTH, vw - 24);
   let pop: React.CSSProperties = { top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width };
-  if (box && ready) {
-    const below = box.top + box.height + 14;
-    const top = below + POP_HEIGHT < vh ? below : Math.max(12, box.top - POP_HEIGHT - 14);
-    pop = { top: Math.min(top, vh - POP_HEIGHT - 12 > 12 ? vh - POP_HEIGHT - 12 : 12), left: Math.min(Math.max(12, box.left), vw - width - 12), width };
-  }
+  if (box && ready) pop = { ...place(box, width, cardH, vw, vh), width };
+  else if (run.demo && !ready) pop = { bottom: EDGE + 8, right: EDGE + 8, width }; // moving between pages: stay out of the way
 
   return (
     <>
       <div className="tour-shade" aria-hidden />
       {box && ready && <div className="tour-spot" aria-hidden style={{ top: box.top - 6, left: box.left - 6, width: box.width + 12, height: box.height + 12 }} />}
-      <div className="tour-pop" role="dialog" aria-modal="true" aria-labelledby="tour-title" style={pop}>
+      <div ref={card} className="tour-pop" role="dialog" aria-modal="true" aria-labelledby="tour-title" style={pop}>
         {run.demo && <p className="tour-chapter">{(step as DemoStep).chapter}</p>}
         <p className="tour-count">Step {i + 1} of {run.steps.length}</p>
         {run.demo && <div className="tour-progress" aria-hidden><span style={{ width: `${((i + 1) / run.steps.length) * 100}%` }} /></div>}
