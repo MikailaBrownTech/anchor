@@ -352,3 +352,8 @@
 .app .links li { display: grid; gap: 2px; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .app .links li:last-child { border-bottom: 0; }
 .app .links a { display: inline-flex; align-items: center; gap: 6px; width: fit-content; font-weight: 600; }
+
+/* ---- Demo click-through ---- */
+.app .tour-chapter { color: var(--teal-dark); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin: 0 0 2px; }
+.app .tour-progress { height: 4px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 6px 0 8px; }
+.app .tour-progress span { display: block; height: 100%; background: var(--teal); transition: width 0.25s; }
