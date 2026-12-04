@@ -147,28 +147,8 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
       </nav>
 
       {tab === 'overview' && (
-        <div className="cols three">
-          <div>
-            <Panel icon={UserRound} title="Summary">
-              <PersonSummary personId={person.id} enabled={aiEnabled()} />
-              {aiEnabled() && <Handoff personId={person.id} enabled />}
-            </Panel>
-            <Panel icon={UserRound} title="At a glance">
-              <dl className="facts">
-                <div><dt>Status</dt><dd><StatusTag status={person.status} /></dd></div>
-                <div><dt>Case manager</dt><dd>{caseManager ?? <span className="muted">Not assigned</span>}</dd></div>
-                <div><dt>Joined</dt><dd>{person.activatedAt ? fmtDate(person.activatedAt) : 'Not yet'}</dd></div>
-                <div><dt>Release date</dt><dd>{person.releasedOn ? fmtDate(person.releasedOn) : 'Not recorded'}</dd></div>
-                <div><dt>Phone</dt><dd>{phone ?? 'No phone'}</dd></div>
-                {person.email && <div><dt>Email</dt><dd>{person.email}</dd></div>}
-                <div><dt>Backup</dt><dd>{person.backupContact ?? 'None'}</dd></div>
-                <div><dt>Notes</dt><dd>{person.notes || 'None'}</dd></div>
-              </dl>
-              {!stopped && <p><Link className="btn alt small" href={here('settings')}>Edit details</Link></p>}
-            </Panel>
-          </div>
-
-          <div>
+        <div className="cols main-rail">
+          <div className="stack">
             <section className="card accent">
               <div className="panelhead"><h2><ClipboardList aria-hidden size={20} /> Next step</h2></div>
               <p>
@@ -183,6 +163,10 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
                 </div>
               )}
             </section>
+            <Panel icon={UserRound} title="Summary">
+              <PersonSummary personId={person.id} enabled={aiEnabled()} />
+              {aiEnabled() && <Handoff personId={person.id} enabled />}
+            </Panel>
             <Panel icon={CalendarDays} title="Upcoming visits" action={<Link href={here('visits')}>All visits</Link>}>
               {upcoming.length === 0 && <p className="muted">None.</p>}
               {upcoming.slice(0, 3).map((a) => (
@@ -196,8 +180,20 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
               {thread(messages.slice(-3))}
             </Panel>
           </div>
-
-          <div>
+          <div className="stack">
+            <Panel icon={UserRound} title="At a glance">
+              <dl className="facts">
+                <div><dt>Status</dt><dd><StatusTag status={person.status} /></dd></div>
+                <div><dt>Case manager</dt><dd>{caseManager ?? <span className="muted">Not assigned</span>}</dd></div>
+                <div><dt>Joined</dt><dd>{person.activatedAt ? fmtDate(person.activatedAt) : 'Not yet'}</dd></div>
+                <div><dt>Release date</dt><dd>{person.releasedOn ? fmtDate(person.releasedOn) : 'Not recorded'}</dd></div>
+                <div><dt>Phone</dt><dd>{phone ?? 'No phone'}</dd></div>
+                {person.email && <div><dt>Email</dt><dd>{person.email}</dd></div>}
+                <div><dt>Backup</dt><dd>{person.backupContact ?? 'None'}</dd></div>
+                <div><dt>Notes</dt><dd>{person.notes || 'None'}</dd></div>
+              </dl>
+              {!stopped && <p><Link className="btn alt small" href={here('settings')}>Edit details</Link></p>}
+            </Panel>
             {!stopped && (
               <Panel icon={FileText} title="Plan">
                 <p className="actions">
@@ -230,7 +226,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
       )}
 
       {tab === 'visits' && (
-        <div className="cols two">
+        <div className="cols main-rail">
           <div>
             {appointments.length === 0 && <p className="card muted">No visits yet.</p>}
             {appointments.map((a) => (

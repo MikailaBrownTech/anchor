@@ -19,7 +19,7 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Pr
     <>
       <Message {...await searchParams} />
       <PageHead icon={Building2} title={`Providers (${providers.length})`} sub="Save each clinic once. Booking a visit then means picking it from a list." />
-      <div className="cols">
+      <div className="cols main-rail">
         <Panel icon={Building2} title="Saved providers">
           {providers.length === 0 && <p className="muted">None yet. Add the first one, or tick &quot;Save this provider&quot; the next time you book a visit.</p>}
           <ul className="todo">

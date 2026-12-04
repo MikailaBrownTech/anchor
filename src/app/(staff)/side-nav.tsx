@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { BarChart3, Building2, DoorOpen, Workflow, Bell, CalendarDays, Car, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, UserRound, UserRoundPlus, Users, UsersRound } from 'lucide-react';
+import { BarChart3, Building2, DoorOpen, Menu, X, Workflow, Bell, CalendarDays, Car, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, UserRound, UserRoundPlus, Users, UsersRound } from 'lucide-react';
 
 const LINKS = [
   { group: '', href: '/caseload', label: 'Dashboard', icon: LayoutDashboard, manager: false },
@@ -32,10 +33,18 @@ function current(path: string): string {
 
 /** Hiding a link is only tidiness: each manager page checks the role again on the server. */
 export function SideNav({ manager, badges = {} }: { manager: boolean; badges?: Record<string, number> }) {
-  const active = current(usePathname());
+  const path = usePathname();
+  const active = current(path);
+  // The menu is remembered with the page it was opened on, so moving to another page closes it.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === path;
   const links = LINKS.filter((l) => manager || !l.manager);
   return (
-    <nav className="sidenav" aria-label="Main">
+    <>
+    <button type="button" className="menubtn" aria-expanded={open} aria-controls="mainnav" onClick={() => setOpenOn(open ? null : path)}>
+      {open ? <X aria-hidden size={18} /> : <Menu aria-hidden size={18} />} Menu
+    </button>
+    <nav id="mainnav" className={`sidenav ${open ? 'open' : ''}`} aria-label="Main">
       {links.map((l, i) => (
         <div key={l.href}>
           {l.group && l.group !== links[i - 1]?.group && <p className="group">{l.group}</p>}
@@ -46,5 +55,6 @@ export function SideNav({ manager, badges = {} }: { manager: boolean; badges?: R
         </div>
       ))}
     </nav>
+    </>
   );
 }
