@@ -39,7 +39,7 @@ async function main() {
     const when = new Date(now.getTime() + 2 * 86_400_000);
     when.setUTCHours(15, 0, 0, 0); // about 10 AM in Cleveland
     await db.insert(s.appointments).values({
-      personId: demo.id, provider: 'Community Clinic', place: '123 Example Ave, Cleveland', startsAt: when,
+      personId: demo.id, provider: 'Stella Maris', type: 'Substance use treatment intake', place: '1320 Washington Ave, Cleveland, OH 44113', providerPhone: '(216) 781-0550', startsAt: when,
     });
   }
   await sql.end();

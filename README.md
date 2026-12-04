@@ -18,6 +18,7 @@ Next.js + React + TypeScript, Supabase (hosted PostgreSQL and staff sign-in), Dr
 npm install
 npm run db:migrate    # creates tables and turns on row-level security
 npm run db:seed       # demo organizations, staff records and one demo participant
+npm run db:seed:demo  # about 60 invented people, with real Northeast Ohio providers and texts in the app's own wording (add -- --reset to redo it)
 npm run dev           # http://localhost:3000, health check at /api/health
 ```
 
