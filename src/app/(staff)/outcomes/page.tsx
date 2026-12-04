@@ -37,6 +37,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
         title={`Outcomes: ${periodName(days, range).toLowerCase()}`}
         sub={`People who joined in this period. Counts only, no names. Made ${fmtWhen(ctx.now())}.`}
       />
+      <section className="card noprint filterbar">
       <div className="noprint row filters">
         <span>
           {PERIODS.map((d) => (
@@ -54,15 +55,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
         <button className="alt small">Show these dates</button>
         {badDates && <span role="alert" className="muted">Pick two dates, the first on or before the second, within one year.</span>}
       </form>
-
-      <Panel icon={TrendingUp} title="The last 12 weeks">
-        <div className="cols three">
-          <WeekBars title="People joined" unit="joined" weeks={trend.map((w) => ({ start: w.start, value: w.joined }))} />
-          <WeekBars title="Treatment visits kept" unit="kept" weeks={trend.map((w) => ({ start: w.start, value: w.kept }))} />
-          <WeekBars title="Treatment visits missed" unit="missed" weeks={trend.map((w) => ({ start: w.start, value: w.missed }))} />
-        </div>
-        <p className="muted">These three are always the last 12 weeks, whatever dates are chosen above.</p>
-      </Panel>
+      </section>
 
       <div className="tiles featured">
         <Stat icon={CalendarCheck} label="First treatment visit kept within 7 days" value={share(o.keptWithin7, o.enrolled)} detail={`${o.keptWithin7} of ${o.enrolled} people`} />
@@ -73,6 +66,15 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
         <Stat icon={Clock} label="Typical staffed time to act" value={o.medianStaffedMinutes === null ? '—' : `${o.medianStaffedMinutes} min`} detail="Median, counting open hours only" />
         <Stat icon={LogOut} label="Texted STOP or withdrew" value={o.optedOut} detail={share(o.optedOut, o.enrolled)} />
       </div>
+
+      <Panel icon={TrendingUp} title="The last 12 weeks">
+        <div className="cols three">
+          <WeekBars title="People joined" unit="joined" weeks={trend.map((w) => ({ start: w.start, value: w.joined }))} />
+          <WeekBars title="Treatment visits kept" unit="kept" weeks={trend.map((w) => ({ start: w.start, value: w.kept }))} />
+          <WeekBars title="Treatment visits missed" unit="missed" weeks={trend.map((w) => ({ start: w.start, value: w.missed }))} />
+        </div>
+        <p className="muted">These three are always the last 12 weeks, whatever dates are chosen above.</p>
+      </Panel>
 
       <div className="cols two">
         <Panel icon={BarChart3} title={`Why treatment visits were missed (${o.missedTotal})`}>

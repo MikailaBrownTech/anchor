@@ -104,6 +104,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         <Link className="btn alt small" href={`/calendar?month=${grid.next}`}>Later <ChevronRight aria-hidden size={16} /></Link>
       </PageHead>
       <Legend />
+
+      <div className="cols main-rail">
       <div className="card cal-scroll">
         <div className="cal-month">
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((n) => <div key={n} className="cal-dow">{n}</div>)}
@@ -120,21 +122,23 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           ))}
         </div>
       </div>
-      {chosen && (
-        <Panel icon={CalendarDays} title={`${new Date(`${chosen.key}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })} (${chosen.visits.length})`}>
-          {chosen.visits.length === 0 && <p className="muted">Nothing booked.</p>}
-          <ul className="todo">
-            {chosen.visits.map((v) => (
-              <li key={v.visit.id}>
-                <b>{fmtTime(v.visit.startsAt)}</b>
-                <Link href={`/people/${v.visit.personId}?tab=visits`}>{v.personName}</Link>
-                <span className="muted">{what(v)}{v.visit.kind === 'contact' ? ' · with a case manager' : v.visit.provider ? ` · ${v.visit.provider}` : ''}</span>
-                {v.visit.status !== 'scheduled' && <span className={`tag ${v.visit.status === 'kept' ? 'good' : 'hot'}`}>{cap(v.visit.status)}</span>}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
+        <div className="stack">
+          {!chosen && <Panel icon={CalendarDays} title="Pick a day"><p className="muted">Choose a date on the calendar to see its visits here.</p></Panel>}
+          {chosen && <Panel icon={CalendarDays} title={`${new Date(`${chosen.key}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' })} (${chosen.visits.length})`}>
+            {chosen.visits.length === 0 && <p className="muted">Nothing booked.</p>}
+            <ul className="agenda">
+              {chosen.visits.map((v) => (
+                <li key={v.visit.id}>
+                  <time>{fmtTime(v.visit.startsAt)}</time>
+                  <Link href={`/people/${v.visit.personId}?tab=visits`}>{v.personName}</Link>
+                  <span className="muted">{what(v)}{v.visit.kind === 'contact' ? ' · with a case manager' : v.visit.provider ? ` · ${v.visit.provider}` : ''}</span>
+                  {v.visit.status !== 'scheduled' && <span className={`tag ${v.visit.status === 'kept' ? 'good' : 'hot'}`}>{cap(v.visit.status)}</span>}
+                </li>
+              ))}
+            </ul>
+          </Panel>}
+        </div>
+      </div>
     </>
   );
 }

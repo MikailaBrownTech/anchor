@@ -21,12 +21,14 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     <>
       <Message {...q} />
       <PageHead icon={Bell} title={`Alerts (${alerts.length})`} sub="Everyone who needs a follow-up, most urgent first" />
-      <Panel icon={Bell} title="Who first?">
-        <Triage enabled={aiEnabled()} />
-      </Panel>
-      <Panel icon={Bell} title="Open alerts">
-        <AlertTable alerts={alerts} staff={staff} now={ctx.now()} initial={show} />
-      </Panel>
+      <div className="cols main-rail">
+        <Panel icon={Bell} title="Open alerts">
+          <AlertTable alerts={alerts} staff={staff} now={ctx.now()} initial={show} />
+        </Panel>
+        <Panel icon={Bell} title="Who first?">
+          <Triage enabled={aiEnabled()} />
+        </Panel>
+      </div>
     </>
   );
 }

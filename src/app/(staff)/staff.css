@@ -207,7 +207,7 @@
 
 /* ---- Calendar ---- */
 .app .cal-scroll { overflow-x: auto; padding: 0; }
-.app .cal-month { display: grid; grid-template-columns: repeat(7, minmax(112px, 1fr)); gap: 1px; background: var(--line); min-width: 800px; border-radius: var(--radius); overflow: hidden; }
+.app .cal-month { display: grid; grid-template-columns: repeat(7, minmax(112px, 1fr)); gap: 1px; background: var(--line); min-width: 760px; border-radius: var(--radius); overflow: hidden; }
 .app .cal-dow { background: #f8fafc; padding: 10px 8px; font-weight: 700; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--soft); text-align: center; }
 .app .cal-cell { background: #fff; min-height: 112px; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
 .app .cal-cell.out { background: #fafbfc; }
@@ -340,3 +340,9 @@
   .app .agenda li { grid-template-columns: 64px minmax(0, 1fr); }
   .app .agenda li .muted { grid-column: 2; }
 }
+
+/* ---- Filter bars ---- */
+.app .filterbar { padding: 14px 18px; display: grid; gap: 10px; }
+.app .filterbar .filters { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.app .filterbar label { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.app .filterbar form.filters { border-top: 1px solid var(--line); padding-top: 10px; justify-content: flex-start; }
