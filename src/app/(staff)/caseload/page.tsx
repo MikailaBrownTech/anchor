@@ -27,7 +27,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const ctx = getCtx();
   // Each part has a limit and a name, so a stuck one shows up in the logs by name instead of hanging the page.
   const T = <V,>(label: string, work: PromiseLike<V>) => withTimeout(`caseload: ${label}`, work, 8000);
-  await T('sweep', sweep(ctx, staff.orgId)); // timed alerts are brought up to date whenever the list is opened
+  // Timed alerts are brought up to date whenever the list is opened. If that is slow, the list still opens.
+  try {
+    await sweep(ctx, staff.orgId);
+  } catch (e) {
+    console.error('[anchor]', (e as Error).message);
+  }
   const [todos, slipping, week, alerts, rows, today, [org]] = await Promise.all([
     T('todoList', todoList(ctx, staff)),
     T('needsAttention', needsAttention(ctx, staff)),

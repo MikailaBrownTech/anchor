@@ -3,6 +3,7 @@
 import { and, eq, inArray, isNull, lte, gt } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { staffedMsBetween } from '@/lib/hours';
+import { withTimeout } from '@/lib/timeout';
 import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
 import { createAlert, isSetup } from './messaging';
@@ -16,9 +17,10 @@ export const SWEEP = {
 };
 
 export async function sweep(ctx: Ctx, orgId?: number) {
-  await sweepNoReply(ctx, orgId);
-  await sweepMissed(ctx, orgId);
-  await sweepEscalations(ctx, orgId);
+  // Each check has a name and a limit, so a stuck one is reported by name instead of holding everything up.
+  await withTimeout('sweep: no reply', sweepNoReply(ctx, orgId), 6000);
+  await withTimeout('sweep: missed visits', sweepMissed(ctx, orgId), 6000);
+  await withTimeout('sweep: escalations', sweepEscalations(ctx, orgId), 6000);
 }
 
 async function sweepNoReply(ctx: Ctx, orgId?: number) {
