@@ -102,7 +102,8 @@ Staff add an email instead of a phone. The person gets an invitation and joins b
 ## AI help for staff
 Off until `ANTHROPIC_API_KEY` is set (in Vercel, then redeploy). It only suggests; staff read, edit and decide, and it never sends anything to anyone.
 - **Suggest next steps** on an alert, **draft the note** when closing one, **suggest wording** for a text message (it must still pass the usual wording checks, and a program manager still approves it), and a **plain summary** of a person.
-- **Privacy:** names, phone numbers, emails and links are removed before anything is sent (`src/server/ai.ts`, `scrub`). Texts a person wrote are never sent, only counts and dates. Each use is written to the audit log with what it was for, not what was said. Limited to 40 uses an hour per staff member.
+- **Also:** **rank the open alerts** by urgency (Alerts page), **which approved reply fits** an alert, **suggest a provider** for a person, **suggest a case manager** (program managers), a **hand-off note**, a **weekly brief** and **patterns in kept and missed visits** (program managers; counts only), and a **Spanish preview** of a message (to read only: the app sends one wording to everyone).
+- **Privacy:** names, phone numbers, emails and links are removed before anything is sent (`src/server/ai.ts`, `scrub`). Texts a person wrote are never sent, only counts and dates, except "Which reply fits?", which sends their last message with names and numbers removed and says so on the button. Each use is written to the audit log with what it was for, not what was said. Limited to 40 uses an hour per staff member.
 - Anything sent goes to Anthropic, so include it in the legal review and check Anthropic's data terms before real use. Demo data only until then.
 - Model: `claude-opus-5-5` by default, with the server-side refusal fallback. `AI_MODEL` changes it.
 

@@ -2,12 +2,21 @@
 
 // AI helpers for staff. Each one signs the caller in first, and returns text for the screen to show.
 // Nothing here saves or sends anything: staff read it, edit it, and decide.
-import { draftCloseNote, suggestNextSteps, suggestWording, summarizePerson } from '@/server/ai';
+import {
+  draftCloseNote, handoffNote, outcomePatterns, spanishPreview, suggestCaseManager, suggestNextSteps, suggestProviders, suggestReply,
+  suggestWording, summarizePerson, triageAlerts, weeklyBrief, type Ranked,
+} from '@/server/ai';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { UserError } from '@/server/staff';
 
-export type AiResult = { text?: string; steps?: string[]; error?: string };
+export type AiResult = {
+  text?: string; steps?: string[]; error?: string;
+  ranked?: Ranked[];
+  pick?: { id: number; name: string; reason: string };
+  picks?: { id: number; name: string; reason: string }[];
+  reply?: { key: string; label: string; sample: string; reason: string };
+};
 
 async function run(work: (ctx: ReturnType<typeof getCtx>, staff: Awaited<ReturnType<typeof requireStaff>>) => Promise<AiResult>): Promise<AiResult> {
   const staff = await requireStaff();
@@ -41,4 +50,39 @@ export async function aiWording(key: string, current: string, instruction: strin
 
 export async function aiSummary(personId: number): Promise<AiResult> {
   return run(async (ctx, staff) => ({ text: await summarizePerson(ctx, staff, num(personId)) }));
+}
+
+export async function aiTriage(): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ ranked: await triageAlerts(ctx, staff) }));
+}
+
+export async function aiCaseManager(personId: number): Promise<AiResult> {
+  return run(async (ctx, staff) => {
+    const r = await suggestCaseManager(ctx, staff, num(personId));
+    return { pick: { id: r.staffId, name: r.name, reason: r.reason } };
+  });
+}
+
+export async function aiProviders(personId: number): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ picks: (await suggestProviders(ctx, staff, num(personId))).map((p) => ({ id: p.providerId, name: p.name, reason: p.reason })) }));
+}
+
+export async function aiReply(alertId: number): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ reply: await suggestReply(ctx, staff, num(alertId)) }));
+}
+
+export async function aiHandoff(personId: number): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ text: await handoffNote(ctx, staff, num(personId)) }));
+}
+
+export async function aiWeeklyBrief(): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ text: await weeklyBrief(ctx, staff) }));
+}
+
+export async function aiPatterns(): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ steps: await outcomePatterns(ctx, staff) }));
+}
+
+export async function aiSpanish(key: string, current: string): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ text: await spanishPreview(ctx, staff, String(key), String(current ?? '').slice(0, 1000)) }));
 }

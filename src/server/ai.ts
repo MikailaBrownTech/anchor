@@ -10,12 +10,15 @@ import { and, eq, gte, like } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { localDateKey } from '@/lib/time';
 import type { Ctx } from './ctx';
-import { audit, getAlert, getPerson, personRecord, UserError, type Staff } from './staff';
-import { checkWording, isKey, LIBRARY, MAX_LENGTH, type TemplateKey } from './templates';
+import { patternData } from './patterns';
+import { listProviders } from './providers';
+import { audit, canManage, getAlert, getPerson, listAlerts, personRecord, UserError, type Staff } from './staff';
+import { weeklySummary } from './summary';
+import { checkWording, fill, isKey, LIBRARY, MAX_LENGTH, type TemplateKey } from './templates';
 
 export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
 const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
-const PER_HOUR = 40; // calls per staff member per hour
+const PER_HOUR = 60; // calls per staff member per hour
 const DAY = 86_400_000;
 
 let client: Anthropic | null = null;
@@ -182,4 +185,186 @@ export async function summarizePerson(ctx: Ctx, staff: Staff, personId: number):
     facts, 2500);
   await audit(ctx, staff, 'ai.summary', personId);
   return scrub(text, [person.name], 1500);
+}
+
+// ---- 5. Which alerts first ------------------------------------------------------------------------------
+
+export type Ranked = { alertId: number; personName: string; kind: string; reason: string };
+
+/** Puts the open alerts in the order a case manager should take them, with a short reason for each. */
+export async function triageAlerts(ctx: Ctx, staff: Staff): Promise<Ranked[]> {
+  await checkLimit(ctx, staff);
+  const alerts = (await listAlerts(ctx, staff)).slice(0, 25);
+  if (alerts.length < 2) throw new UserError('There are not enough open alerts to rank.');
+  const people = await ctx.db.select().from(s.people).where(eq(s.people.orgId, staff.orgId));
+  const visits = await ctx.db.select({ visit: s.appointments }).from(s.appointments)
+    .innerJoin(s.people, eq(s.people.id, s.appointments.personId)).where(eq(s.people.orgId, staff.orgId));
+  const now = ctx.now().getTime();
+  const lines = alerts.map((a, i) => {
+    const person = people.find((p) => p.id === a.alert.personId);
+    const mine = visits.filter((v) => v.visit.personId === a.alert.personId).map((v) => v.visit);
+    const next = mine.filter((v) => v.status === 'scheduled' && v.startsAt.getTime() > now).sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime())[0];
+    return `A${i + 1}: type ${a.alert.kind}; priority ${a.priority}; raised ${ago(ctx, a.alert.createdAt)}${a.alert.afterHours ? ' after hours' : ''}; ${a.alert.escalated ? 'escalated; ' : ''}${a.alert.dueAt && a.alert.dueAt.getTime() < now ? 'overdue; ' : ''}${a.alert.ownerId ? 'has an owner' : 'no owner'}; visits kept ${mine.filter((v) => v.status === 'kept').length}, missed ${mine.filter((v) => v.status === 'missed').length}; next visit ${next ? ago(ctx, next.startsAt) : 'none'}; unanswered texts in a row ${person?.missedReplies ?? 0}`;
+  });
+  const text = await ask(
+    `${HOUSE_RULES}\nRank these open alerts by who most needs a case manager's attention first. A high-priority help request, an escalation, an alert past due, a visit very soon with a problem, or a person with several misses should come first. Output up to 10 lines, most urgent first, each exactly like "A3: reason" with a reason of 12 words or fewer. No other text.`,
+    lines.join('\n'), 3000);
+  const seen = new Set<number>();
+  const out: Ranked[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^A(\d+):\s*(.+)$/.exec(line.trim());
+    const a = m ? alerts[Number(m[1]) - 1] : undefined;
+    if (!m || !a || seen.has(a.alert.id)) continue;
+    seen.add(a.alert.id);
+    out.push({ alertId: a.alert.id, personName: a.personName, kind: a.alert.kind, reason: scrub(m[2], [], 160) });
+  }
+  if (!out.length) throw new UserError('The AI did not give a ranking. Try again.');
+  await audit(ctx, staff, 'ai.triage', null, `${alerts.length} alerts`);
+  return out;
+}
+
+// ---- 6. Who should take a person ------------------------------------------------------------------------
+
+export async function suggestCaseManager(ctx: Ctx, staff: Staff, personId: number): Promise<{ staffId: number; name: string; reason: string }> {
+  if (!canManage(staff)) throw new UserError('Only a program manager can do this.');
+  await checkLimit(ctx, staff);
+  const person = await getPerson(ctx, staff, personId);
+  if (!person) throw new UserError('Person not found.');
+  const team = await ctx.db.select().from(s.staff).where(and(eq(s.staff.orgId, staff.orgId), eq(s.staff.role, 'case_manager')));
+  if (team.length < 2) throw new UserError('There needs to be at least two case managers to compare.');
+  const people = await ctx.db.select().from(s.people).where(eq(s.people.orgId, staff.orgId));
+  const alerts = (await ctx.db.select().from(s.alerts).where(eq(s.alerts.orgId, staff.orgId))).filter((a) => a.status !== 'closed');
+  const now = ctx.now().getTime();
+  const record = await personRecord(ctx, staff, personId);
+  const lines = team.map((m, i) => `Case manager ${i + 1}: ${people.filter((p) => p.caseManagerId === m.id && p.status !== 'stopped').length} people, ${alerts.filter((a) => a.ownerId === m.id).length} open alerts, ${alerts.filter((a) => a.ownerId === m.id && a.dueAt && a.dueAt.getTime() < now).length} overdue`);
+  const visits = record?.appointments ?? [];
+  const facts = `This person: ${record?.alerts.length ?? 0} open alerts, visits missed ${visits.filter((v) => v.status === 'missed').length}, next visit ${visits.find((v) => v.status === 'scheduled' && v.startsAt.getTime() > now) ? 'booked' : 'none'}. Currently ${person.caseManagerId ? 'has' : 'has no'} case manager.`;
+  const text = await ask(
+    `${HOUSE_RULES}\nPick which case manager should take this person, favoring a balanced workload and fewer overdue alerts. Reply with one line exactly like "Case manager 2: reason" (reason 15 words or fewer).`,
+    `${lines.join('\n')}\n${facts}`, 1500);
+  const m = /Case manager (\d+):\s*(.+)/i.exec(text);
+  const pick = m ? team[Number(m[1]) - 1] : undefined;
+  if (!m || !pick) throw new UserError('The AI did not pick anyone. Try again.');
+  await audit(ctx, staff, 'ai.case_manager', personId);
+  return { staffId: pick.id, name: pick.name, reason: scrub(m[2], [], 200) };
+}
+
+// ---- 7. Providers that might fit --------------------------------------------------------------------------
+
+export async function suggestProviders(ctx: Ctx, staff: Staff, personId: number): Promise<{ providerId: number; name: string; reason: string }[]> {
+  await checkLimit(ctx, staff);
+  const person = await getPerson(ctx, staff, personId);
+  if (!person) throw new UserError('Person not found.');
+  const providers = await listProviders(ctx, staff);
+  if (providers.length < 2) throw new UserError('Save at least two providers first.');
+  const record = await personRecord(ctx, staff, personId);
+  const visits = record?.appointments ?? [];
+  const reasons = new Map<string, number>();
+  for (const v of visits) if (v.status === 'missed') reasons.set(v.missedReason ?? 'not recorded', (reasons.get(v.missedReason ?? 'not recorded') ?? 0) + 1);
+  const used = [...new Set(visits.filter((v) => v.kind === 'treatment').map((v) => v.provider))];
+  const lines = providers.map((p, i) => `P${i + 1}: ${p.name}; usual visit: ${p.type}; address: ${p.place}`);
+  const facts = [
+    `Visits kept ${visits.filter((v) => v.status === 'kept').length}, missed ${visits.filter((v) => v.status === 'missed').length}.`,
+    `Reasons for missed visits: ${[...reasons].map(([r, n]) => `${r} x${n}`).join(', ') || 'none'}.`,
+    `Already seen at: ${used.join('; ') || 'nowhere yet'}.`,
+    'The person has no car unless the reasons above say otherwise; closeness and bus access matter.',
+  ].join('\n');
+  const text = await ask(
+    `${HOUSE_RULES}\nFrom ONLY the providers listed, suggest up to 3 that may suit this person, best first. Use only what is given: the type of visit, the address area, and the person's history. Say so if it is a guess. Output lines exactly like "P2: reason" (12 words or fewer). No other text.`,
+    `Providers:\n${lines.join('\n')}\n\n${facts}`, 2500);
+  const seen = new Set<number>();
+  const out: { providerId: number; name: string; reason: string }[] = [];
+  for (const line of text.split('\n')) {
+    const m = /^P(\d+):\s*(.+)$/.exec(line.trim());
+    const pr = m ? providers[Number(m[1]) - 1] : undefined;
+    if (!m || !pr || seen.has(pr.id)) continue;
+    seen.add(pr.id);
+    out.push({ providerId: pr.id, name: pr.name, reason: scrub(m[2], [], 160) });
+  }
+  if (!out.length) throw new UserError('The AI did not suggest a provider. Try again.');
+  await audit(ctx, staff, 'ai.providers', personId);
+  return out.slice(0, 3);
+}
+
+// ---- 8. Which approved reply to use ---------------------------------------------------------------------
+
+/** Replies staff may choose from. Each is existing approved wording; nothing is made up. */
+const REPLIES: TemplateKey[] = ['help', 'ride', 'no', 'good', 'thanks', 'tried_reaching', 'missed_follow_up', 'ask_mode', 'confirmed', 'unclear_again', 'check_in'];
+
+export async function suggestReply(ctx: Ctx, staff: Staff, alertId: number): Promise<{ key: string; label: string; sample: string; reason: string }> {
+  await checkLimit(ctx, staff);
+  const row = await getAlert(ctx, staff, alertId);
+  if (!row) throw new UserError('Alert not found.');
+  const record = await personRecord(ctx, staff, row.person.id);
+  const last = [...(record?.messages ?? [])].reverse().find((m) => m.direction === 'in');
+  // The person's own last message, with names, numbers, emails and links removed, is the only text of theirs that is sent.
+  const said = last ? scrub(last.body, [row.person.name], 200) : '(no message)';
+  const text = await ask(
+    `${HOUSE_RULES}\nChoose which ONE approved reply best fits what the person last wrote and why the alert was raised. Options: ${REPLIES.map((k) => `${k} (${LIBRARY[k].label})`).join('; ')}. Output exactly one line: "key: reason" with the key from the list and a reason of 12 words or fewer.`,
+    `Alert type: ${row.alert.kind}. Reason: ${scrub(row.alert.reason, [row.person.name])}\nTheir last message: ${said}`, 1500);
+  const m = /^(\w+):\s*(.+)$/m.exec(text.trim());
+  const key = m && (REPLIES as string[]).includes(m[1]) ? (m[1] as TemplateKey) : null;
+  if (!m || !key) throw new UserError('The AI did not pick a reply. Choose one yourself.');
+  await audit(ctx, staff, 'ai.reply', row.person.id, `alert ${alertId}`);
+  const sample = fill(LIBRARY[key].body, { contact_line: 'A person will contact you soon.', call_phone: '', when: '[time]', link: '[link]' });
+  return { key, label: LIBRARY[key].label, sample, reason: scrub(m[2], [], 160) };
+}
+
+// ---- 9. Hand-off note -------------------------------------------------------------------------------------
+
+export async function handoffNote(ctx: Ctx, staff: Staff, personId: number): Promise<string> {
+  await checkLimit(ctx, staff);
+  const person = await getPerson(ctx, staff, personId);
+  const record = await personRecord(ctx, staff, personId);
+  if (!person || !record) throw new UserError('Person not found.');
+  const visits = record.appointments.map((v) => `${ago(ctx, v.startsAt)}: ${v.kind === 'contact' ? 'time with a case manager' : 'treatment visit'}, ${v.status}${v.missedReason ? ` (${v.missedReason})` : ''}`);
+  const facts = [
+    `Status ${person.status}. Joined ${person.activatedAt ? ago(ctx, person.activatedAt) : 'not yet'}.`,
+    `Visits: ${visits.join(' | ') || 'none'}.`,
+    `Open alerts: ${record.alerts.map((a) => `${a.kind} (${a.status}, raised ${ago(ctx, a.createdAt)})`).join('; ') || 'none'}.`,
+    `Contact: ${person.phone ? 'texts' : person.email ? 'email' : 'none'}${person.callsOnly ? ', calls only' : ''}${person.sharedPhone ? ', shared phone' : ''}. Unanswered texts in a row: ${person.missedReplies}.`,
+  ].join('\n');
+  const text = await ask(
+    `${HOUSE_RULES}\nWrite a short hand-off note for the next case manager taking over. Use exactly these four short headings on their own lines: Where things stand / Still open / Do first / Watch for. One or two plain sentences under each. Refer to them as "this person".`,
+    facts, 3000);
+  await audit(ctx, staff, 'ai.handoff', personId);
+  return scrub(text, [person.name], 1800);
+}
+
+// ---- 10. The week in words, and patterns -----------------------------------------------------------------
+
+export async function weeklyBrief(ctx: Ctx, staff: Staff): Promise<string> {
+  await checkLimit(ctx, staff);
+  const w = await weeklySummary(ctx, staff); // managers only
+  const text = await ask(
+    `${HOUSE_RULES}\nWrite a brief for a program manager about the last 7 days, in 4 to 6 short sentences. Say what changed or stands out, then one line starting "Look at:" with the one or two things most worth attention. Only use the numbers given; do not guess causes.`,
+    JSON.stringify(w), 3000);
+  await audit(ctx, staff, 'ai.weekly_brief');
+  return scrub(text, [], 1500);
+}
+
+export async function outcomePatterns(ctx: Ctx, staff: Staff): Promise<string[]> {
+  await checkLimit(ctx, staff);
+  const data = await patternData(ctx, staff, 90);
+  if (data.total < 10) throw new UserError('There are fewer than 10 completed visits in the last 90 days, which is too few to find patterns.');
+  const text = await ask(
+    `${HOUSE_RULES}\nLook for patterns in these counts of kept and missed treatment visits over 90 days. Give 3 to 5 observations, each one line starting with "- ". Always say how many visits each is based on, and say "too few to tell" when a group has fewer than 5 visits. Describe what the numbers show; do not claim a cause.`,
+    JSON.stringify(data), 3000);
+  await audit(ctx, staff, 'ai.patterns');
+  const lines = text.split('\n').map((l) => l.replace(/^[-*•\s]+/, '').trim()).filter(Boolean).slice(0, 6);
+  if (!lines.length) throw new UserError('The AI did not find anything to report. Try again.');
+  return lines;
+}
+
+// ---- 11. A Spanish preview of a message --------------------------------------------------------------------
+
+/** For staff to read only. The app sends one wording to everyone, so this cannot be saved as the message. */
+export async function spanishPreview(ctx: Ctx, staff: Staff, key: string, current: string): Promise<string> {
+  await checkLimit(ctx, staff);
+  if (!isKey(key)) throw new UserError('Unknown message.');
+  const text = await ask(
+    `${HOUSE_RULES}\nTranslate this text message into plain, friendly Spanish. Keep every {placeholder} exactly as written. Keep the reply words YES, NO, HELP, STOP, RIDE, PHONE, VISIT, START and every number unchanged, in English. Do not name any service, place, jail or treatment. Output only the translation.`,
+    scrub(current), 2000);
+  await audit(ctx, staff, 'ai.spanish', null, key);
+  return text.replace(/\s*\r?\n\s*/g, ' ').trim().slice(0, 700);
 }

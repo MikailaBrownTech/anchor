@@ -9,7 +9,7 @@ import { requireStaff } from '@/server/session';
 import { alertContext, assignableStaff, audit, canManage, FAILURE_REASONS, getAlert, listAlerts, toLocalInput } from '@/server/staff';
 import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
-import { CloseNote, NextSteps } from '../../ai-helpers';
+import { CloseNote, NextSteps, ReplyHelp } from '../../ai-helpers';
 import { VisitForm } from '../../visit-form';
 import { addVisit, assignAlert, changeDue, claimAlert, closeAlert, markAlertDone, runQuickAction } from '../../actions';
 import { FilterList } from '../../filter-list';
@@ -117,6 +117,7 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
           {alert.status !== 'closed' && (
             <Panel icon={FileText} title="Not sure what to do?">
               <NextSteps alertId={alert.id} enabled={aiEnabled()} />
+              {alert.kind !== 'delete_request' && aiEnabled() && <ReplyHelp alertId={alert.id} enabled />}
             </Panel>
           )}
 

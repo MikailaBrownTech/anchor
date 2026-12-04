@@ -18,6 +18,8 @@ import { weeklySummary } from '@/server/summary';
 import { todoList } from '@/server/todo';
 import { sweep } from '@/server/sweep';
 import { awaitingEnrollment, stageText } from '@/server/waiting';
+import { aiEnabled } from '@/server/ai';
+import { WeeklyBrief } from '../ai-helpers';
 import { reachOutTo, setEmailAlertsAction } from '../actions';
 import { FilterList } from '../filter-list';
 import { ALERT_LABEL, AlertIcon, AlertTags, cap, isOverdue, Message, ownerText, PageHead, Panel, PriorityTag, Stat, StatusTag, type Flash } from '../ui';
@@ -225,6 +227,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                 {week.unassigned > 0 ? ` Unassigned: ${week.unassigned}.` : ''}
               </p>
               <p><Link href="/outcomes?days=7">Open Outcomes</Link></p>
+              {aiEnabled() && <WeeklyBrief enabled />}
             </More>
           )}
 

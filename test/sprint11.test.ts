@@ -4,7 +4,8 @@ import * as s from '@/db/schema';
 import * as ops from '@/server/staff';
 import { ensureCaseManager, pickAssignee } from '@/server/assign';
 import { listProviders, removeProvider, saveProvider, updateProvider } from '@/server/providers';
-import { draftCloseNote, scrub, suggestNextSteps, suggestWording } from '@/server/ai';
+import { draftCloseNote, handoffNote, outcomePatterns, scrub, spanishPreview, suggestNextSteps, suggestReply, suggestWording, triageAlerts, weeklyBrief } from '@/server/ai';
+import { patternData } from '@/server/patterns';
 import { weekOfVisits } from '@/server/calendar';
 import { awaitingEnrollment } from '@/server/waiting';
 import { PHONE_PLACE } from '@/server/booking';
@@ -198,5 +199,41 @@ describe('editing providers', () => {
     expect(changed.type).toBe('Counseling');
     await expect(updateProvider(x.t.ctx, x.dana, b.id, { name: 'Clinic A2', place: '2 Main St' })).rejects.toThrow(/already has that name/);
     await expect(updateProvider(x.t.ctx, x.dana, 999999, { name: 'Nope', place: 'x' })).rejects.toThrow(/not found/);
+  });
+});
+
+describe('more AI help (no network)', () => {
+  it('every helper says plainly when no key is set', async () => {
+    const was = process.env.ANTHROPIC_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    try {
+      const x = await setup();
+      await expect(handoffNote(x.t.ctx, x.dana, 1)).rejects.toThrow();
+      await expect(suggestReply(x.t.ctx, x.dana, x.alert.id)).rejects.toThrow(/not turned on/);
+      await expect(weeklyBrief(x.t.ctx, x.priya)).rejects.toThrow(/not turned on/);
+      await expect(spanishPreview(x.t.ctx, x.dana, 'check_in', 'Hi')).rejects.toThrow(/not turned on/);
+      await expect(triageAlerts(x.t.ctx, x.dana)).rejects.toThrow(); // one alert is too few, or no key
+      await expect(outcomePatterns(x.t.ctx, x.priya)).rejects.toThrow();
+    } finally { if (was !== undefined) process.env.ANTHROPIC_API_KEY = was; }
+  });
+  it('pattern counts are totals only, split by weekday, time of day, provider and reason', async () => {
+    const x = await setup();
+    const [person] = await x.t.ctx.db.select().from(s.people);
+    const base = { personId: person.id, provider: 'Clinic A', place: '1 Main St', kind: 'treatment' };
+    // MON_1PM is Monday Nov 23. These are in the past relative to it: Mon Nov 16 10 AM kept, Tue Nov 17 3 PM missed (no ride).
+    await x.t.ctx.db.insert(s.appointments).values([
+      { ...base, startsAt: clevelandToUtc(2026, 11, 16, 10, 0), status: 'kept' },
+      { ...base, startsAt: clevelandToUtc(2026, 11, 17, 15, 0), status: 'missed', missedReason: 'no ride' },
+      { ...base, provider: 'Clinic B', startsAt: clevelandToUtc(2026, 11, 18, 9, 0), status: 'kept' },
+    ]);
+    const d = await patternData(x.t.ctx, x.priya, 30);
+    expect(d.total).toBe(3);
+    expect(d.kept).toBe(2);
+    expect(d.missedReasons).toEqual({ 'no ride': 1 });
+    expect(d.byWeekday.Monday).toEqual({ kept: 1, missed: 0 });
+    expect(d.byTimeOfDay.afternoon).toEqual({ kept: 0, missed: 1 });
+    expect(d.byProvider['Clinic B']).toEqual({ kept: 1, missed: 0 });
+    expect(JSON.stringify(d)).not.toMatch(/Test Person|2165550111/);
+    await expect(patternData(x.t.ctx, x.dana, 30)).rejects.toThrow(/program manager/);
   });
 });

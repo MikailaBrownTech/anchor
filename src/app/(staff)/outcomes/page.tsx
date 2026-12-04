@@ -6,7 +6,9 @@ import { outcomes, parseRange, PERIODS, periodName, weeklyTrend } from '@/server
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { canManage } from '@/server/staff';
+import { aiEnabled } from '@/server/ai';
 import { PrintButton } from '../../print-button';
+import { Patterns } from '../ai-helpers';
 import { PageHead, Panel, Stat } from '../ui';
 import { WeekBars } from './week-bars';
 
