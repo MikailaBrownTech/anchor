@@ -132,7 +132,7 @@ describe('rides', () => {
 
 describe('the staff tour', () => {
   const pages = ['/caseload', '/mine', '/alerts', '/alerts/12', '/enrollment', '/rides', '/calendar', '/people', '/people/new', '/people/7',
-    '/providers', '/cards', '/templates', '/outcomes', '/privacy', '/team'];
+    '/providers', '/cards', '/templates', '/outcomes', '/privacy', '/team', '/release', '/referrals'];
   it('every staff page has one', () => {
     for (const path of pages) expect(pageFor(path), path).not.toBeNull();
     expect(pageFor('/login')).toBeNull();

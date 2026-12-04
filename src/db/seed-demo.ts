@@ -73,6 +73,8 @@ async function main() {
     const ids = old.map((p) => p.id);
     if (ids.length) {
       await db.delete(s.messages).where(inArray(s.messages.personId, ids));
+      await db.delete(s.referrals).where(inArray(s.referrals.personId, ids));
+      await db.delete(s.barriers).where(inArray(s.barriers.personId, ids));
       await db.delete(s.personNotes).where(inArray(s.personNotes.personId, ids));
       await db.delete(s.rides).where(inArray(s.rides.personId, ids));
       await db.delete(s.alerts).where(inArray(s.alerts.personId, ids));
@@ -84,7 +86,16 @@ async function main() {
     console.log(`Removed ${ids.length} demo people and the saved providers.`);
   }
 
-  await db.insert(s.providers).values(LIST.map((p) => ({ orgId: org.id, name: p.name, type: p.type, place: p.place, phone: p.phone }))).onConflictDoNothing();
+  // How many new people each provider said they could take, and when it was last checked (null where nobody has asked).
+  const OPENINGS: Record<string, [number | null, number]> = {
+    'Stella Maris': [2, 1], 'FrontLine Service': [0, 2], 'Hitchcock Center for Women': [1, 3], 'Murtis Taylor Human Services System': [5, 1],
+    'Neighborhood Family Practice': [null, 0], 'MetroHealth Addiction & Recovery Care': [3, 6], 'Catholic Charities Diocese of Cleveland': [0, 20],
+    'Recovery Resources': [null, 0], 'Oriana House (Fannie M. Lewis CCTC)': [2, 4],
+  };
+  await db.insert(s.providers).values(LIST.map((p) => {
+    const [openings, daysAgo] = OPENINGS[p.name] ?? [null, 0];
+    return { orgId: org.id, name: p.name, type: p.type, place: p.place, phone: p.phone, openings, openingsCheckedAt: openings === null ? null : ago(daysAgo * DAY) };
+  })).onConflictDoNothing();
 
   // ---- Wording, from the app itself ------------------------------------------------------------------
   const text = (m: Message) => fill(LIBRARY[m.key].body, m.vars);
@@ -120,6 +131,10 @@ async function main() {
     notes?: { body: string; at: Date; ai?: boolean; by?: 'dana' | 'marcus' | 'priya' }[];
     /** Bus passes and rides already arranged. */
     rides?: { kind: 'bus_pass' | 'ride'; status: string; at: Date; pickupPlace?: string; pickupMinutesBefore?: number; note?: string; visitIndex?: number }[];
+    /** Added before release: due out this many days from now, with nothing texted yet. */
+    releasesInDays?: number;
+    barriers?: { kind: 'id' | 'insurance' | 'phone' | 'transport' | 'housing' | 'other'; status: 'open' | 'in_progress' | 'resolved' | 'not_needed'; note?: string; daysAgo?: number }[];
+    referral?: { provider: Prov; status: string; daysAgo: number; note?: string };
     /** Where they are in booking a case manager contact. */
     booking?: 'phone' | 'visit' | 'choosing' | 'asked';
   };
@@ -163,6 +178,8 @@ async function main() {
     { name: 'Gloria Mendez', phone: '2165550211', joined: 14, visits: [missed(-2, P.catholic, { missedReason: 'no ID' })] },
     { name: 'Andre Coleman', phone: '2165550212', joined: 11, visits: [missed(-1, P.metro)] },
     { name: 'Priscilla Owens', phone: '2165550213', joined: 20, visits: [missed(-9, P.nfp), missed(-4, P.nfp, { missedReason: 'program full' })],
+      barriers: [{ kind: 'transport', status: 'resolved', note: 'Bus pass given', daysAgo: 8 }, { kind: 'id', status: 'in_progress', note: 'Appointment at the BMV' }],
+      referral: { provider: P.nfp, status: 'waitlisted', daysAgo: 4, note: 'Program full. Waitlisted until a spot opens.' },
       notes: [
         { at: ago(4 * DAY), ai: true, body: 'Missed her second visit because the program was full. A bus pass was used for the first miss. A new time has not been booked yet; this is the next step.', by: 'dana' },
         { at: ago(8 * DAY), body: 'Arranged a bus pass after she said transportation was the problem. Gave her the crisis numbers.', by: 'dana' },
@@ -170,6 +187,7 @@ async function main() {
       rides: [{ kind: 'bus_pass', status: 'done', at: ago(8 * DAY), visitIndex: 0 }] },
     // ---- Open alerts of every kind and priority ----
     { name: 'Marvin Lewis', phone: '2165550214', joined: 3, booking: 'asked',
+      barriers: [{ kind: 'housing', status: 'open', note: 'Staying with a cousin for now, not stable' }, { kind: 'phone', status: 'open', note: 'Phone is borrowed' }],
       notes: [{ at: ago(30 * 60_000), body: 'Texted HELP. Called the number on file, no answer. Left a voicemail asking him to call back. Will try again this afternoon.', by: 'dana' }],
       alerts: [{ kind: 'help', reason: 'Person replied HELP. Follow up today.', status: 'open', dueAt: ahead(2 * H), createdAt: ago(40 * 60_000) }],
       says: [{ at: ago(40 * 60_000), word: 'HELP' }] },
@@ -181,6 +199,7 @@ async function main() {
       alerts: [{ kind: 'no', reason: 'Person replied NO. Find out why and offer help.', status: 'claimed', ownerId: dana.id, claimedAt: ago(2 * H), createdAt: ago(6 * H), dueAt: ahead(4 * H), action: 'Called, no answer yet.' }],
       says: [{ at: ago(6 * H), word: 'NO' }] },
     { name: 'Bianca Walsh', phone: '2165550217', joined: 4, booking: 'asked',
+      barriers: [{ kind: 'id', status: 'open', note: 'ID was lost at release' }],
       alerts: [{ kind: 'help', reason: 'Person replied HELP. Follow up today.', status: 'open', escalated: true, createdAt: ago(30 * H), dueAt: ago(5 * H), afterHours: true }],
       says: [{ at: ago(30 * H), word: 'HELP' }] },
     { name: 'Curtis Nguyen', phone: '2165550218', joined: 9, visits: [kept(-6, P.murtis), soon(2, P.murtis)],
@@ -203,9 +222,10 @@ async function main() {
       says: [{ at: ago(25 * 60_000), word: '3' }] },
     // ---- Joined, asked for a phone call or a visit with a case manager, no treatment visit yet ----
     { name: 'Sheila Armstrong', phone: '2165550225', joined: 5, booking: 'phone', visits: [contact(1, 'phone')],
+      referral: { provider: P.metro, status: 'referred', daysAgo: 5, note: 'Phone call with a case manager first' },
       notes: [{ at: ago(2 * DAY), body: 'Chose a phone call for enrollment. Best time is late morning. Needs a referral to an outpatient provider after the call.', by: 'priya' }] },
-    { name: 'Roland Peck', phone: '2165550226', joined: 6, booking: 'visit', visits: [contact(2, 'visit')] },
-    { name: 'Yusuf Rahman', phone: '2165550227', joined: 4, booking: 'choosing', extra: { chatState: 'awaiting_slot', chatData: { mode: 'phone' } } },
+    { name: 'Roland Peck', phone: '2165550226', joined: 6, booking: 'visit', visits: [contact(2, 'visit')], referral: { provider: P.murtis, status: 'accepted', daysAgo: 4 } },
+    { name: 'Yusuf Rahman', phone: '2165550227', joined: 4, booking: 'choosing', referral: { provider: P.catholic, status: 'declined', daysAgo: 2, note: 'They are not taking new adults right now' }, extra: { chatState: 'awaiting_slot', chatData: { mode: 'phone' } } },
     // ---- Stopped responding ----
     { name: 'Camille Duran', phone: '2165550228', joined: 18, extra: { missedReplies: 3 }, visits: [kept(-14, P.hitchcock)],
       unanswered: [{ at: ago(6 * DAY), message: T.checkIn(), kind: 'checkin' }, { at: ago(4 * DAY), message: T.remindToday(fmtWhen(dayAt(-4)), 'LINK'), kind: 'reminder' }] },
@@ -220,6 +240,15 @@ async function main() {
     { name: 'Ruth Ellison', phone: '2165550233', joined: 40, extra: { deletionRequestedAt: ago(26 * DAY) },
       alerts: [{ kind: 'delete_request', reason: 'Asked to remove their data.', status: 'open', createdAt: ago(26 * DAY), dueAt: ahead(4 * DAY) }] },
     { name: 'Floyd Maxwell', phone: '2165550234', joined: 1, status: 'pending' },
+    // ---- Added before release: nothing is texted until the day ----
+    { name: 'Darnell Pierce', phone: '2165550240', joined: 0, releasesInDays: 1, visits: [soon(4, P.stella)],
+      barriers: [{ kind: 'id', status: 'open', note: 'Birth certificate is with family in Akron' }, { kind: 'insurance', status: 'in_progress', note: 'Medicaid re-application sent' }] },
+    { name: 'Latoya Simmons', phone: '2165550241', joined: 0, releasesInDays: 2, visits: [soon(5, P.hitchcock)], barriers: [{ kind: 'housing', status: 'open', note: 'Shelter bed requested' }] },
+    { name: 'Cedric Boyd', phone: '2165550242', joined: 0, releasesInDays: 3, barriers: [{ kind: 'phone', status: 'open', note: 'No phone, plan will be printed' }] },
+    { name: 'Marisol Vega', phone: '2165550243', joined: 0, releasesInDays: 5 },
+    { name: 'Tyrell Banks', phone: '2165550244', joined: 0, releasesInDays: 6, visits: [soon(8, P.recovery)] },
+    { name: 'Jolene Tate', email: 'jolene.tate@demo.test', joined: 0, releasesInDays: 4, status: 'pending', barriers: [{ kind: 'transport', status: 'open' }] },
+    { name: 'Rashad Odom', phone: '2165550245', joined: 0, releasesInDays: 11 },
   ];
 
   // ---- A history of earlier weeks, so the outcomes charts and 7-day figures have shape ----
@@ -234,8 +263,14 @@ async function main() {
     const prov = LIST[i % LIST.length];
     const visits: Visit[] = [keptIt ? kept(first, prov) : missed(first, prov, { missedReason: (['no ride', 'no ID', 'program full', 'could not reach', 'other'] as const)[i % 5] })];
     if (keptIt && i % 2 === 0) visits.push(kept(first + 7, prov));
+    const firstKept = keptIt;
+    const second = keptIt && i % 2 === 0;
+    const old = joined > 35;
     people.push({
       name, phone: `21655503${String(i).padStart(2, '0')}`, joined, released: 2 + (i % 4), visits,
+      referral: { provider: prov, daysAgo: Math.max(1, joined - 2),
+        status: firstKept ? (second && old ? 'engaged' : 'intake_attended') : (old ? 'lost' : 'accepted'),
+        note: firstKept ? undefined : 'Missed the intake' },
       rides: i % 4 === 1 || i % 15 === 0 ? [{ kind: i % 2 ? 'bus_pass' : 'ride', status: 'done', at: dayAt(first - 1, 20) }] : undefined,
       alerts: keptIt ? [] : [{
         kind: 'missed', reason: 'Visit time passed. Record whether it was kept or missed.', status: 'closed', ownerId: i % 2 ? dana.id : marcus.id,
@@ -258,11 +293,13 @@ async function main() {
     if (exists.length) continue;
 
     const created = ago(p.joined * DAY);
-    const releasedOn = p.released !== undefined ? new Date(created.getTime() - p.released * DAY).toISOString().slice(0, 10) : null;
+    const held = p.releasesInDays !== undefined;
+    const releasedOn = held ? new Date(now + p.releasesInDays! * DAY).toISOString().slice(0, 10)
+      : p.released !== undefined ? new Date(created.getTime() - p.released * DAY).toISOString().slice(0, 10) : null;
     const [row] = await db.insert(s.people).values({
       orgId: org.id, name: p.name, phone, email, status: p.status ?? 'active', createdAt: created,
       activatedAt: (p.status ?? 'active') === 'pending' ? null : created, releasedOn,
-      callsOnly: p.callsOnly ?? false, caseManagerId: (p.status ?? 'active') === 'pending' ? null : [dana.id, marcus.id][n++ % 2], ...p.extra,
+      callsOnly: p.callsOnly ?? false, releaseHold: held, caseManagerId: (p.status ?? 'active') === 'pending' ? null : [dana.id, marcus.id][n++ % 2], ...p.extra,
     }).returning();
     await db.insert(s.consents).values({ personId: row.id, kind: 'grant', wordingVersion: 'v1-draft-needs-legal-review', recordedBy: 'seed-demo', at: created });
 
@@ -339,7 +376,7 @@ async function main() {
     // Texts the app sent that nobody answered.
     for (const u of p.unanswered ?? []) via(u.at, u.message, u.kind);
 
-    const ordered = lines.filter((l) => l.at.getTime() <= now).sort((a, b) => a.at.getTime() - b.at.getTime());
+    const ordered = held ? [] : lines.filter((l) => l.at.getTime() <= now).sort((a, b) => a.at.getTime() - b.at.getTime());
     for (const l of ordered) {
       await db.insert(s.messages).values({
         personId: row.id, channel: phone ? 'sms' : 'email', phone, email: phone ? null : email, direction: l.dir, kind: l.kind, body: l.body,
@@ -355,6 +392,31 @@ async function main() {
         ...(past ? { remindedDayBeforeAt: new Date(v.startsAt.getTime() - 18 * H), askedAttendanceAt: new Date(v.startsAt.getTime() + 2 * H) } : {}),
       }).returning({ id: s.appointments.id, startsAt: s.appointments.startsAt });
       inserted.push(vr);
+    }
+    for (const b of p.barriers ?? []) {
+      const at = ago((b.daysAgo ?? 1) * DAY);
+      await db.insert(s.barriers).values({
+        orgId: org.id, personId: row.id, kind: b.kind, status: b.status, note: b.note ?? null, ownerId: row.caseManagerId ?? dana.id,
+        createdAt: ago(((b.daysAgo ?? 1) + 2) * DAY), updatedAt: at, resolvedAt: b.status === 'resolved' ? at : null,
+      });
+    }
+    // A referral for everyone who has a treatment visit, matching how it went, unless one was written out above.
+    const firstTreatment = (p.visits ?? []).findIndex((v) => (v.kind ?? 'treatment') === 'treatment');
+    let referral = p.referral;
+    if (!referral && firstTreatment >= 0) {
+      const v = p.visits![firstTreatment];
+      referral = {
+        provider: LIST.find((x) => x.name === v.provider) ?? P.stella,
+        status: v.status === 'scheduled' ? 'intake_scheduled' : v.status === 'kept' ? 'intake_attended' : 'accepted', daysAgo: 2,
+      };
+    }
+    if (referral) {
+      const provider = (await db.select().from(s.providers).where(eq(s.providers.name, referral.provider.name)))[0];
+      await db.insert(s.referrals).values({
+        orgId: org.id, personId: row.id, providerId: provider?.id ?? null, providerName: referral.provider.name, status: referral.status,
+        appointmentId: referral.status === 'intake_scheduled' ? inserted[firstTreatment]?.id ?? null : null, note: referral.note ?? null,
+        createdBy: dana.id, createdAt: ago((referral.daysAgo + 3) * DAY), statusChangedAt: ago(referral.daysAgo * DAY),
+      });
     }
     for (const n of p.notes ?? []) {
       await db.insert(s.personNotes).values({

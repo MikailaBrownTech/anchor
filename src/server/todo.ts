@@ -6,6 +6,8 @@ import { fmtWhen } from '@/lib/time';
 import { needsAttention } from './at-risk';
 import type { Ctx } from './ctx';
 import { dueForRemoval } from './retention';
+import { stuckReferrals } from './referrals';
+import { releasePipeline } from './release';
 import { ridesToArrange } from './rides';
 import { canManage, listAlerts, type Staff } from './staff';
 
@@ -49,6 +51,12 @@ export async function todoList(ctx: Ctx, staff: Staff): Promise<Todo[]> {
 
   const toArrange = (await ridesToArrange(ctx, staff)).length;
   if (toArrange) out.push({ id: 'rides', label: `Arrange rides for ${count(toArrange, 'upcoming visit')}`, detail: 'Within the next 3 days', href: '/rides' });
+
+  const rel = await releasePipeline(ctx, staff);
+  const noVisit = rel.dueOutNoVisit + rel.outNoVisit;
+  if (noVisit) out.push({ id: 'releases', label: `Book a first visit for ${count(noVisit, 'person', 'people')} due out soon or just out`, detail: 'No visit is booked', urgent: rel.outNoVisit > 0, href: '/release' });
+  const stuck = (await stuckReferrals(ctx, staff)).length;
+  if (stuck) out.push({ id: 'referrals', label: `${count(stuck, 'referral')} still waiting on a next step`, detail: 'More than 3 days', href: '/referrals' });
 
   const slipping = (await needsAttention(ctx, staff)).length;
   if (slipping) out.push({ id: 'attention', label: `Check in with ${count(slipping, 'person', 'people')} who may be slipping away`, href: '/caseload#attention' });

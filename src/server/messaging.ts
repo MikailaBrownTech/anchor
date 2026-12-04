@@ -142,6 +142,7 @@ async function orgFor(ctx: Ctx, orgId: number) {
 export async function sendText(ctx: Ctx, person: Person, kind: string, message: string | Message, opts: { force?: boolean } = {}) {
   const [fresh] = await ctx.db.select().from(s.people).where(eq(s.people.id, person.id));
   if (!fresh || fresh.status === 'stopped') return null;
+  if (fresh.releaseHold) return null; // added before release: nothing is sent, not even by force, until the release date
   if (!opts.force && (fresh.status !== 'active' || fresh.callsOnly)) return null;
   if (!fresh.phone) {
     if (!fresh.email || typeof message === 'string') return null; // no way to reach them: staff use the printed plan
@@ -230,6 +231,8 @@ async function reportWrongNumber(ctx: Ctx, phone: string) {
       if (addedByStaff) {
         await tx.update(s.people).set({ phone: null, chatState: null, chatData: null }).where(eq(s.people.id, person.id));
       } else {
+        await tx.delete(s.referrals).where(eq(s.referrals.personId, person.id));
+        await tx.delete(s.barriers).where(eq(s.barriers.personId, person.id));
         await tx.delete(s.personNotes).where(eq(s.personNotes.personId, person.id));
         await tx.delete(s.rides).where(eq(s.rides.personId, person.id));
         await tx.delete(s.alerts).where(eq(s.alerts.personId, person.id));

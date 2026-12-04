@@ -20,7 +20,7 @@ const canMessage = (p: Person) => p.status === 'active' && !p.callsOnly && !!(p.
 export async function needsAttention(ctx: Ctx, staff: Staff): Promise<AtRisk[]> {
   const now = ctx.now().getTime();
   const people = await ctx.db.select().from(s.people).where(and(
-    eq(s.people.orgId, staff.orgId), inArray(s.people.status, ['active', 'paused', 'unreachable']), isNull(s.people.anonymizedAt),
+    eq(s.people.orgId, staff.orgId), inArray(s.people.status, ['active', 'paused', 'unreachable']), isNull(s.people.anonymizedAt), eq(s.people.releaseHold, false),
     isNull(s.people.deletionRequestedAt)));
   if (!people.length) return [];
   // Joined on the organization rather than listing every person's id, so the query stays small however many people there are.

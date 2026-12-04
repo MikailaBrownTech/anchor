@@ -68,6 +68,8 @@ export const people = pgTable(
     activatedAt: timestamp('activated_at', { withTimezone: true }),
     // The case manager responsible for this person. Set automatically (whoever has the fewest people) and changeable by a program manager.
     caseManagerId: integer('case_manager_id').references(() => staff.id),
+    // Added before release: nothing is texted or emailed until the release date, then the first messages go out and this clears.
+    releaseHold: boolean('release_hold').notNull().default(false),
   },
   (t) => [index('people_org_idx').on(t.orgId), uniqueIndex('people_org_phone_idx').on(t.orgId, t.phone), uniqueIndex('people_org_email_idx').on(t.orgId, t.email)],
 );
@@ -191,6 +193,8 @@ export const providers = pgTable(
     type: text('type').notNull().default('Treatment intake'), // the usual kind of visit there
     place: text('place').notNull(), // address
     phone: text('phone'),
+    openings: integer('openings'), // how many new people they can take now, as last checked. Null if not known.
+    openingsCheckedAt: timestamp('openings_checked_at', { withTimezone: true }),
     createdAt: at('created_at'),
   },
   (t) => [uniqueIndex('providers_org_name_idx').on(t.orgId, t.name)],
@@ -229,4 +233,42 @@ export const personNotes = pgTable(
     createdAt: at('created_at'),
   },
   (t) => [index('person_notes_person_idx').on(t.personId, t.createdAt)],
+);
+
+/** Things that can stop someone reaching their first visit: ID, insurance, a phone, a way to get there, a place to stay. */
+export const barriers = pgTable(
+  'barriers',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    personId: integer('person_id').notNull().references(() => people.id),
+    kind: text('kind').notNull(), // 'id', 'insurance', 'phone', 'transport', 'housing', 'other'
+    status: text('status').notNull().default('open'), // 'open', 'in_progress', 'resolved' or 'not_needed'
+    note: text('note'), // non-clinical
+    ownerId: integer('owner_id').references(() => staff.id),
+    createdAt: at('created_at'),
+    updatedAt: at('updated_at'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+  },
+  (t) => [uniqueIndex('barriers_person_kind_idx').on(t.personId, t.kind)],
+);
+
+/** One referral to a provider, from "referred" to still attending a month later. */
+export const referrals = pgTable(
+  'referrals',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    personId: integer('person_id').notNull().references(() => people.id),
+    providerId: integer('provider_id').references(() => providers.id),
+    providerName: text('provider_name').notNull(), // kept as written, so it still reads right if the provider is later removed
+    // 'referred', 'accepted', 'waitlisted', 'intake_scheduled', 'intake_attended', 'engaged', 'declined' or 'lost'
+    status: text('status').notNull().default('referred'),
+    appointmentId: integer('appointment_id').references(() => appointments.id),
+    note: text('note'),
+    createdBy: integer('created_by').references(() => staff.id),
+    createdAt: at('created_at'),
+    statusChangedAt: at('status_changed_at'),
+  },
+  (t) => [index('referrals_org_status_idx').on(t.orgId, t.status), index('referrals_person_idx').on(t.personId)],
 );

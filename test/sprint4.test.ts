@@ -189,10 +189,11 @@ describe('wrong number (FR-40)', () => {
 });
 
 describe('release date', () => {
-  it('accepts a real past day, and refuses future or impossible dates', async () => {
+  it('accepts a real past day, and refuses far-future or impossible dates', async () => {
     const { t, dana } = await setup();
     const base = { name: 'R', phone: '', noPhone: true, consent: true };
-    await expect(ops.addPerson(t.ctx, dana, { ...base, releasedOn: '2026-12-01' })).rejects.toThrow(/future/);
+    // A date a little ahead is allowed (the person is due out; nothing is sent until then). One far away is probably a typo.
+    await expect(ops.addPerson(t.ctx, dana, { ...base, releasedOn: '2027-06-01' })).rejects.toThrow(/more than 90 days/);
     await expect(ops.addPerson(t.ctx, dana, { ...base, releasedOn: '2026-02-30' })).rejects.toThrow(/real date/);
     await expect(ops.addPerson(t.ctx, dana, { ...base, releasedOn: '1926-02-03' })).rejects.toThrow(/year/);
     const p = await ops.addPerson(t.ctx, dana, { ...base, releasedOn: '2026-11-23' });

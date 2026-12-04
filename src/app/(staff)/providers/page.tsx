@@ -3,7 +3,8 @@ import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { audit, canManage } from '@/server/staff';
 import { listProviders } from '@/server/providers';
-import { addProvider, deleteProvider, editProvider } from '../actions';
+import { fmtWhen } from '@/lib/time';
+import { addProvider, deleteProvider, editProvider, saveOpenings } from '../actions';
 import { Message, PageHead, Panel, type Flash } from '../ui';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +37,14 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Pr
                     </form>
                   )}
                 </div>
+                <form action={saveOpenings} className="row" style={{ justifyContent: 'flex-start', gap: 8 }}>
+                  <input type="hidden" name="providerId" value={p.id} />
+                  <label className="muted">Openings now</label>
+                  <input name="openings" type="number" min={0} max={999} defaultValue={p.openings ?? ''} placeholder="?" aria-label={`Openings at ${p.name}`} style={{ width: 80 }} />
+                  <button className="alt small">Save</button>
+                  {p.openings === 0 && <span className="tag hot">Full</span>}
+                  {p.openingsCheckedAt && <span className="muted">Checked {fmtWhen(p.openingsCheckedAt)}</span>}
+                </form>
                 <details>
                   <summary>Edit</summary>
                   <form action={editProvider}>

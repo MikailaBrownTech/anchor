@@ -2,13 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { BarChart3, Building2, Bell, CalendarDays, Car, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, UserRound, UserRoundPlus, Users, UsersRound } from 'lucide-react';
+import { BarChart3, Building2, DoorOpen, Workflow, Bell, CalendarDays, Car, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, UserRound, UserRoundPlus, Users, UsersRound } from 'lucide-react';
 
 const LINKS = [
   { group: '', href: '/caseload', label: 'Dashboard', icon: LayoutDashboard, manager: false },
   { group: '', href: '/mine', label: 'My caseload', icon: UserRound, manager: false },
   { group: '', href: '/alerts', label: 'Alerts', icon: Bell, manager: false },
+  { group: '', href: '/release', label: 'Releases', icon: DoorOpen, manager: false },
   { group: '', href: '/enrollment', label: 'Enrollment', icon: UserRoundPlus, manager: false },
+  { group: '', href: '/referrals', label: 'Referrals', icon: Workflow, manager: false },
   { group: '', href: '/rides', label: 'Rides', icon: Car, manager: false },
   { group: '', href: '/calendar', label: 'Calendar', icon: CalendarDays, manager: false },
   { group: '', href: '/people', label: 'People', icon: Users, manager: false },

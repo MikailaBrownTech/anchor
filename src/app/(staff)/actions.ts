@@ -11,7 +11,10 @@ import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
 import { removeProvider, saveProvider, updateProvider } from '@/server/providers';
+import { setBarrier } from '@/server/barriers';
 import { addNote, deleteNote } from '@/server/notes';
+import { addReferral, setOpenings, setReferralStatus } from '@/server/referrals';
+import { releaseNow } from '@/server/release';
 import { arrangeForVisit, setRideStatus } from '@/server/rides';
 import { quickAction } from '@/server/quick-actions';
 import { setEmailAlerts } from '@/server/staff-email';
@@ -45,7 +48,7 @@ async function act(back: string, done: string, op: (ctx: Ctx, staff: Staff) => P
   redirect(`${path}?${query ? `${query}&` : ''}${problem ? 'error' : 'ok'}=${encodeURIComponent(problem ?? done)}`);
 }
 
-const PERSON_TABS = ['visits', 'notes', 'texts', 'privacy', 'settings'];
+const PERSON_TABS = ['visits', 'barriers', 'notes', 'texts', 'privacy', 'settings'];
 /** The person's page, on the tab the form was sent from. Only known tab names reach the address. */
 function personPage(f: FormData, personId: number): string {
   const tab = str(f, 'tab');
@@ -268,4 +271,37 @@ export async function removeNoteEntry(f: FormData) {
   const personId = id(f, 'personId');
   const noteId = id(f, 'noteId');
   await act(personPage(f, personId), 'Note removed.', (ctx, staff) => deleteNote(ctx, staff, noteId));
+}
+
+/** Only these pages may be sent back to after a form, so nothing else can be put in the address. */
+const BACK_PAGES = ['/providers', '/referrals', '/release'];
+const backTo = (f: FormData, fallback: string) => (BACK_PAGES.includes(str(f, 'back')) ? str(f, 'back') : fallback);
+
+export async function startNow(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(backTo(f, personPage(f, personId)), 'Started.', (ctx, staff) => releaseNow(ctx, staff, personId));
+}
+
+export async function saveBarrier(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(personPage(f, personId), 'Saved.', (ctx, staff) =>
+    setBarrier(ctx, staff, personId, str(f, 'kind'), str(f, 'status'), str(f, 'note'), str(f, 'ownerId') ? id(f, 'ownerId') : null));
+}
+
+export async function addReferralEntry(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(personPage(f, personId), 'Referral added.', (ctx, staff) =>
+    addReferral(ctx, staff, personId, { providerId: str(f, 'providerId') ? id(f, 'providerId') : null, providerName: str(f, 'providerName'), note: str(f, 'note') }));
+}
+
+export async function changeReferral(f: FormData) {
+  const referralId = id(f, 'referralId');
+  const back = f.get('personId') ? personPage(f, id(f, 'personId')) : backTo(f, '/referrals');
+  await act(back, 'Saved.', (ctx, staff) => setReferralStatus(ctx, staff, referralId, str(f, 'status'), str(f, 'note')));
+}
+
+export async function saveOpenings(f: FormData) {
+  const providerId = id(f, 'providerId');
+  const raw = str(f, 'openings').trim();
+  await act(backTo(f, '/providers'), 'Openings saved.', (ctx, staff) => setOpenings(ctx, staff, providerId, raw === '' ? null : Number(raw)));
 }

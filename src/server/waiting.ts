@@ -17,7 +17,7 @@ export type Waiting = {
 
 export async function awaitingEnrollment(ctx: Ctx, staff: Staff): Promise<Waiting[]> {
   const people = await ctx.db.select().from(s.people).where(and(
-    eq(s.people.orgId, staff.orgId), inArray(s.people.status, ['pending', 'active']), isNull(s.people.anonymizedAt),
+    eq(s.people.orgId, staff.orgId), inArray(s.people.status, ['pending', 'active']), isNull(s.people.anonymizedAt), eq(s.people.releaseHold, false),
     isNull(s.people.deletionRequestedAt)));
   if (!people.length) return [];
   // Joined on the organization rather than listing every id, so the query stays small.

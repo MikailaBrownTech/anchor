@@ -7,9 +7,12 @@ import { clevelandToUtc } from '@/lib/hours';
 import { PRIORITIES, priorityOf } from '@/lib/priority';
 import { normPhone } from '@/lib/phone';
 import { fmtWhen } from '@/lib/time';
+import { ensureBarrierOpen, MISSED_REASON_TO_BARRIER } from './barriers';
 import { audit, canManage, UserError, type Staff } from './common';
+import { linkVisitToReferral, referralVisitOutcome } from './referrals';
 import type { Ctx } from './ctx';
 import { planUrl } from './plan-token';
+import { sendFirstTexts } from './release';
 import { activate, autoClose, contactLine, isSetup, sendAppointmentText, sendText, staffLine, T, withdraw } from './messaging';
 import { isSuppressed } from './suppression';
 import { localDateKey } from '@/lib/time';
@@ -277,6 +280,7 @@ export async function createAppointment(ctx: Ctx, staff: Staff, personId: number
   // Staff have set a visit, so any half-finished time booking by text is over. Sign-up privacy questions stay open.
   if (!isSetup(person.chatState)) await ctx.db.update(s.people).set({ chatState: null, chatData: null }).where(eq(s.people.id, personId));
   await audit(ctx, staff, 'appointment.create', personId, `visit ${appt.id}`);
+  await linkVisitToReferral(ctx, staff.orgId, staff.id, personId, appt); // the referral moves to "intake scheduled", or one is started
   await sendText(ctx, person, 'appointment', T.appointment(fmtWhen(startsAt), planUrl(ctx, personId)));
   return appt;
 }
@@ -314,6 +318,10 @@ export async function recordOutcome(ctx: Ctx, staff: Staff, id: number, outcome:
     .set({ status: outcome, missedReason, selfReported: false, confirmed: outcome === 'kept' ? true : appt.confirmed })
     .where(eq(s.appointments.id, id));
   await audit(ctx, staff, `appointment.${outcome}`, person.id, `visit ${id}`);
+  if (appt.kind === 'treatment') await referralVisitOutcome(ctx, id, outcome);
+  // A visit missed for a reason that points at something fixable opens that barrier, so it is worked on rather than only counted.
+  const barrier = missedReason ? MISSED_REASON_TO_BARRIER[missedReason] : undefined;
+  if (barrier) await ensureBarrierOpen(ctx, staff.orgId, person.id, barrier, 'Opened after a missed visit.');
   // Nothing left to ask the person about this visit.
   if (person.chatState === 'awaiting_attendance' && person.chatData?.visitId === id) {
     await ctx.db.update(s.people).set({ chatState: null, chatData: null }).where(eq(s.people.id, person.id));
@@ -369,7 +377,9 @@ function parseReleaseDate(ctx: Ctx, value: string | undefined): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(day.getTime()) || !day.toISOString().startsWith(v)) {
     throw new UserError('Enter the release date as a real date.');
   }
-  if (v > localDateKey(ctx.now())) throw new UserError('The release date cannot be in the future.');
+  const today = localDateKey(ctx.now());
+  const limit = new Date(Date.parse(`${today}T12:00:00Z`) + 90 * 86_400_000).toISOString().slice(0, 10);
+  if (v > limit) throw new UserError('That release date is more than 90 days away. Check it.');
   if (v < '2000-01-01') throw new UserError('Check the year of the release date.');
   return v;
 }
@@ -419,14 +429,15 @@ export async function addPerson(ctx: Ctx, staff: Staff, input: NewPerson): Promi
   if (visit) await ctx.db.insert(s.appointments).values({ personId: person.id, ...visit });
   await audit(ctx, staff, 'person.add', person.id);
 
-  // The first text doubles as the number check (FR-2). Calls-only people get nothing.
-  const org = await orgOf(ctx, staff);
-  if (email) {
-    await sendText(ctx, person, 'consent', T.consent(staffLine(org, ctx.now())), { force: true });
-    return person;
+  // Still inside: nothing is sent until the release date. The scheduler (or "They are out now") starts them.
+  if (releasedOn && releasedOn > localDateKey(ctx.now())) {
+    await ctx.db.update(s.people).set({ releaseHold: true }).where(eq(s.people.id, person.id));
+    await audit(ctx, staff, 'person.hold_until_release', person.id, releasedOn);
+    return { ...person, releaseHold: true };
   }
-  await sendText(ctx, person, 'welcome', T.welcome(staffLine(org, ctx.now()), planUrl(ctx, person.id), !!visit));
-  await sendAppointmentText(ctx, person);
+
+  // The first text doubles as the number check (FR-2). Calls-only people get nothing.
+  await sendFirstTexts(ctx, person, !!visit);
   return person;
 }
 

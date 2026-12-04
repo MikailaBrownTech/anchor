@@ -54,6 +54,28 @@ export const TOUR_PAGES: TourPage[] = [
     ],
   },
   {
+    key: 'release',
+    match: (p) => p === '/release',
+    steps: [
+      { title: 'Releases', body: 'The first week after release decides a lot. This page shows who is due out, who just got out, and whether their first visit is booked.' },
+      { target: '.tiles', title: 'Four numbers to watch', body: 'People due out in the next 7 days, how many already have a visit booked, how many do not, and people who are out with no visit booked. The last one is the urgent one.' },
+      { target: '.search', title: 'Find someone', body: 'Search by name or case manager. Searching happens on your screen, so names never go in the web address.' },
+      { target: '.chips', title: 'Filters', body: 'Show only people due out, people who are out, people with no visit booked, people whose texts are held, or people with barriers.' },
+      { target: 'table', title: 'Held until release', body: 'Someone added before release is not texted or emailed until their release date. Then their first messages go out by themselves. If they get out early, press "They are out now".' },
+    ],
+  },
+  {
+    key: 'referrals',
+    match: (p) => p === '/referrals',
+    steps: [
+      { title: 'Referrals', body: 'Following each person from "referred" to "still going a month later", so a referral never just disappears.' },
+      { target: '.tiles', title: 'The funnel', body: 'How many were referred, got an intake booked, attended it, and were still attending after 30 days. The percentages show where people are dropping off.' },
+      { target: section(2), title: 'Providers', body: 'How each provider is doing, and how many openings they have. Update openings after you call; a provider with none shows as Full.' },
+      { target: 'table', title: 'It moves itself, and you can move it', body: 'Booking a treatment visit moves a referral to "intake scheduled", and recording it kept moves it on. Use the menu for steps the app cannot see: accepted, waitlisted, declined.' },
+      { target: '.chips', title: 'Stuck referrals', body: 'Filter to referrals waiting more than 3 days for a next step. These also appear in your to-do list.' },
+    ],
+  },
+  {
     key: 'enrollment',
     match: (p) => p === '/enrollment',
     steps: [
@@ -112,7 +134,7 @@ export const TOUR_PAGES: TourPage[] = [
       { title: 'A person\'s record', body: 'Everything about one person in one place.' },
       { target: '.profile', title: 'Who they are', body: 'Contact, case manager, next visit and when they joined. You can print their plan or book a visit from here.' },
       { target: '.banner', title: 'Open alerts', body: 'If they have any, they are listed here. Press one to work on it.' },
-      { target: '.tabs', title: 'Six tabs', body: 'Overview, Visits (book, change or record outcomes), Notes (dated, signed entries, with an optional AI draft), Messages (every text and email), Consent and privacy, and Settings.' },
+      { target: '.tabs', title: 'Seven tabs', body: 'Overview, Visits (book, change or record outcomes, and track referrals), Barriers (ID, insurance, phone, transport, housing), Notes (dated, signed entries, with an optional AI draft), Messages (every text and email), Consent and privacy, and Settings.' },
       { target: '.content > .cols', title: 'The overview', body: 'A summary, the facts, their plan and recent activity. If AI help is on, you can ask for a summary or a hand-off note.' },
     ],
   },

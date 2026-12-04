@@ -20,6 +20,7 @@ export function AddPersonForm() {
       <label>Backup contact (optional)<input name="backupContact" defaultValue={v.backupContact} maxLength={120} /></label>
 
       <label>Release date (optional)<input type="date" name="releasedOn" defaultValue={v.releasedOn} /></label>
+      <p className="muted">Adding someone before they are out? Enter the date they are due out. Nothing is texted or emailed until that day, then their first messages go out.</p>
 
       <h2>First visit (optional)</h2>
       <p className="muted">Leave the date empty if none is booked. The person will be offered a time with a case manager (by text), or staff agree one (by email).</p>

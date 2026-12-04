@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  Bell, CalendarDays, ChevronRight, ClipboardList, Clock, FileText, Home, Mail, MessageSquare, Phone, Printer, Settings, ShieldCheck, StickyNote, Trash2, UserCheck, UserRound,
+  Bell, CalendarDays, ChevronRight, ClipboardList, Clock, FileText, Home, Mail, MessageSquare, Phone, Printer, Settings, ShieldCheck, StickyNote, TriangleAlert, Workflow, Trash2, UserCheck, UserRound,
 } from 'lucide-react';
 import { fmtPhone } from '@/lib/phone';
 import { fmtDate, fmtWhen } from '@/lib/time';
@@ -12,10 +12,12 @@ import { assignableStaff, canManage, FAILURE_REASONS, personRecord, staffNames, 
 import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
 import { RIDE_KINDS, ridesForPerson, type RideKind } from '@/server/rides';
+import { BARRIERS, BARRIER_KINDS, BARRIER_STATUSES, isActive, listBarriers } from '@/server/barriers';
+import { REFERRAL_STATUSES, referralsForPerson, type ReferralStatus } from '@/server/referrals';
 import { CaseManagerSuggest, Handoff, NoteComposer, PersonSummary, ProviderSuggest } from '../../ai-helpers';
 import { listNotes } from '@/server/notes';
 import { VisitForm } from '../../visit-form';
-import { addVisit, changePerson, removeNoteEntry, setCaseManager, changeVisit, removeData, requestDeletion } from '../../actions';
+import { addReferralEntry, addVisit, changePerson, changeReferral, removeNoteEntry, saveBarrier, setCaseManager, startNow, changeVisit, removeData, requestDeletion } from '../../actions';
 import { ALERT_LABEL, AlertIcon, Avatar, cap, Message, Panel, StatusTag, type Flash } from '../../ui';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +25,7 @@ export const dynamic = 'force-dynamic';
 const TABS = [
   { id: 'overview', label: 'Overview', icon: Home },
   { id: 'visits', label: 'Visits', icon: CalendarDays },
+  { id: 'barriers', label: 'Barriers', icon: TriangleAlert },
   { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'texts', label: 'Messages', icon: MessageSquare },
   { id: 'privacy', label: 'Consent & privacy', icon: ShieldCheck },
@@ -40,6 +43,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const { person, appointments, messages, alerts, consents } = record;
   const providers = await listProviders(ctx, staff);
   const personRides = await ridesForPerson(ctx, staff, person.id);
+  const [barriers, referrals] = await Promise.all([listBarriers(ctx, staff, person.id), referralsForPerson(ctx, staff, person.id)]);
+  const openBarriers = barriers.filter((b) => isActive(b.barrier.status)).length;
+  const staffList = await assignableStaff(ctx, staff);
   const names = await staffNames(ctx, staff);
   const assignable = canManage(staff) ? await assignableStaff(ctx, staff) : [];
   const caseManager = person.caseManagerId ? names.get(person.caseManagerId) ?? null : null;
@@ -97,6 +103,8 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
             <li><UserCheck aria-hidden size={15} /> Case manager: <b>{caseManager ?? 'not assigned'}</b></li>
             <li><CalendarDays aria-hidden size={15} /> Next visit: <b>{next ? fmtWhen(next.startsAt) : 'none booked'}</b></li>
             <li><Clock aria-hidden size={15} /> Joined: <b>{person.activatedAt ? fmtDate(person.activatedAt) : 'not yet'}</b></li>
+            {person.releasedOn && <li><Clock aria-hidden size={15} /> Release: <b>{fmtDate(person.releasedOn)}</b></li>}
+            {openBarriers > 0 && <li><TriangleAlert aria-hidden size={15} /> <Link href={here('barriers')}><b>{openBarriers} open barrier{openBarriers === 1 ? '' : 's'}</b></Link></li>}
             {person.backupContact && <li><UserRound aria-hidden size={15} /> Backup: <b>{person.backupContact}</b></li>}
           </ul>
         </div>
@@ -107,6 +115,16 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           </div>
         )}
       </section>
+
+      {person.releaseHold && (
+        <div className="info" role="status">
+          <b>Not texted yet.</b> Added before release. Nothing is sent until {person.releasedOn ? fmtDate(person.releasedOn) : 'the release date'}, then their first messages go out.
+          <form action={startNow} className="row" style={{ justifyContent: 'flex-start', marginTop: 8 }}>
+            {hidden}
+            <button className="alt small">They are out now: start texts</button>
+          </form>
+        </div>
+      )}
 
       {alerts.length > 0 && (
         <div className="banner hot" role="status">
@@ -284,6 +302,45 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
               </div>
             ))}
           </div>
+          <Panel icon={Workflow} title={`Referrals (${referrals.length})`}>
+            {referrals.length === 0 && <p className="muted">No referrals yet. Booking a treatment visit starts one for you, or add one below.</p>}
+            <ul className="todo">
+              {referrals.map((r) => (
+                <li key={r.id} style={{ alignItems: 'flex-start' }}>
+                  <div className="grow">
+                    <b>{r.providerName}</b>{' '}
+                    <span className={`tag ${r.status === 'engaged' || r.status === 'intake_attended' ? 'good' : r.status === 'declined' || r.status === 'lost' ? 'hot' : r.status === 'waitlisted' ? 'warn' : ''}`}>{REFERRAL_STATUSES[r.status as ReferralStatus]}</span>
+                    {r.note && <div className="muted">{r.note}</div>}
+                    <div className="muted">Since {fmtWhen(r.statusChangedAt)}</div>
+                  </div>
+                  <form action={changeReferral} className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
+                    {hidden}<input type="hidden" name="referralId" value={r.id} />
+                    <select name="status" defaultValue={r.status} aria-label="Status">
+                      {(Object.keys(REFERRAL_STATUSES) as ReferralStatus[]).map((k) => <option key={k} value={k}>{REFERRAL_STATUSES[k]}</option>)}
+                    </select>
+                    <button className="alt small">Save</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+            {!stopped && (
+              <details>
+                <summary>Refer to a provider</summary>
+                <form action={addReferralEntry}>
+                  {hidden}
+                  <label>Provider
+                    <select name="providerId" defaultValue="">
+                      <option value="">Pick a saved provider…</option>
+                      {providers.map((p) => <option key={p.id} value={p.id}>{p.name}{p.openings === 0 ? ' (full)' : ''}</option>)}
+                    </select>
+                  </label>
+                  <label>Or type a provider that is not saved<input name="providerName" maxLength={120} /></label>
+                  <label>Note (no clinical details)<input name="note" maxLength={200} /></label>
+                  <p><button>Add referral</button></p>
+                </form>
+              </details>
+            )}
+          </Panel>
           {!stopped && (
             <Panel icon={CalendarDays} title="Add a visit">
               {aiEnabled() && <ProviderSuggest personId={person.id} enabled />}
@@ -291,6 +348,40 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
             </Panel>
           )}
         </div>
+      )}
+
+      {tab === 'barriers' && (
+        <Panel icon={TriangleAlert} title="What could get in the way of the first visit">
+          <p className="muted">Check each one with the person. A visit missed for lack of a ride, ID or a way to reach them opens the matching one for you.</p>
+          {BARRIER_KINDS.map((kind) => {
+            const row = barriers.find((b) => b.barrier.kind === kind);
+            return (
+              <form key={kind} action={saveBarrier} className="card" style={{ margin: '0 0 10px' }}>
+                {hidden}<input type="hidden" name="kind" value={kind} />
+                <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <b>{BARRIERS[kind].label}</b>
+                  {row ? <span className={`tag ${row.barrier.status === 'resolved' ? 'good' : row.barrier.status === 'not_needed' ? '' : 'warn'}`}>{BARRIER_STATUSES[row.barrier.status as keyof typeof BARRIER_STATUSES]}</span> : <span className="tag">Not checked</span>}
+                </div>
+                <p className="muted">{BARRIERS[kind].hint}</p>
+                <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+                  <label>Status
+                    <select name="status" defaultValue={row?.barrier.status ?? 'open'}>
+                      {(Object.keys(BARRIER_STATUSES) as (keyof typeof BARRIER_STATUSES)[]).map((k) => <option key={k} value={k}>{BARRIER_STATUSES[k]}</option>)}
+                    </select>
+                  </label>
+                  <label className="grow">Note (no clinical details)<input name="note" maxLength={200} defaultValue={row?.barrier.note ?? ''} /></label>
+                  <label>Who is working on it
+                    <select name="ownerId" defaultValue={row?.barrier.ownerId ?? ''}>
+                      <option value="">Nobody yet</option>
+                      {staffList.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    </select>
+                  </label>
+                  <button className="alt small">Save</button>
+                </div>
+              </form>
+            );
+          })}
+        </Panel>
       )}
 
       {tab === 'notes' && (

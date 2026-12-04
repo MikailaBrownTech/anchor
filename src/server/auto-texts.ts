@@ -8,6 +8,7 @@ import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
 import { sendText, T } from './messaging';
 import { planUrl } from './plan-token';
+import { releaseDue } from './release';
 import { likelyNeedsRide } from './rides';
 
 const HOUR = 3_600_000;
@@ -40,7 +41,7 @@ function visits(ctx: Ctx, ...args: [...where: Parameters<typeof and>] | [status:
   return ctx.db.select({ visit: s.appointments, person: s.people }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
     .where(and(eq(s.appointments.status, status), eq(s.people.status, 'active'), or(isNotNull(s.people.phone), isNotNull(s.people.email)),
-      eq(s.people.callsOnly, false), ...where));
+      eq(s.people.callsOnly, false), eq(s.people.releaseHold, false), ...where));
 }
 
 // A person midway through signing up or booking a time is left alone until they finish.
@@ -167,7 +168,7 @@ async function sendCheckIns(ctx: Ctx) {
   const now = ctx.now();
   const due = await ctx.db.select({ person: s.people, hours: s.orgs.hours }).from(s.people)
     .innerJoin(s.orgs, eq(s.orgs.id, s.people.orgId))
-    .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), isNull(s.people.chatState),
+    .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), eq(s.people.releaseHold, false), isNull(s.people.chatState),
       or(isNotNull(s.people.phone), isNotNull(s.people.email)),
       lte(s.people.activatedAt, new Date(now.getTime() - 7 * DAY)),
       gt(s.people.activatedAt, new Date(now.getTime() - (AUTO.checkInWeeks + 1) * 7 * DAY))));
@@ -189,6 +190,7 @@ async function sendCheckIns(ctx: Ctx) {
 
 export async function sendAutoTexts(ctx: Ctx) {
   if (!inTextingHours(ctx.now())) return;
+  await releaseDue(ctx); // first, so the first messages go before any reminder
   await askAboutVisits(ctx);
   await sendReminders(ctx);
   await followUpMissed(ctx);

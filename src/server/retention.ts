@@ -72,6 +72,9 @@ async function anonymize(ctx: Ctx, person: Person) {
     await tx.update(s.appointments).set({ provider: REMOVED, place: REMOVED, providerPhone: null, type: REMOVED }).where(eq(s.appointments.personId, id));
     await tx.update(s.appointments).set({ status: 'cancelled' }).where(and(eq(s.appointments.personId, id), eq(s.appointments.status, 'scheduled')));
     await tx.delete(s.personNotes).where(eq(s.personNotes.personId, id)); // notes are personal writing, so they go entirely
+    // Barriers and referrals keep their kind and status for the counts; what was written about the person goes.
+    await tx.update(s.barriers).set({ note: null }).where(eq(s.barriers.personId, id));
+    await tx.update(s.referrals).set({ note: null }).where(eq(s.referrals.personId, id));
     // The count of rides stays, the details go, and a ride not yet taken is cancelled with the visit.
     await tx.update(s.rides).set({ pickupPlace: null, pickupAt: null, note: null }).where(eq(s.rides.personId, id));
     await tx.update(s.rides).set({ status: 'cancelled' }).where(and(eq(s.rides.personId, id), eq(s.rides.status, 'arranged')));
@@ -139,6 +142,8 @@ export async function exportPerson(ctx: Ctx, staff: Staff, id: number) {
     texts: await ctx.db.select().from(s.messages).where(eq(s.messages.personId, id)),
     alerts: await ctx.db.select().from(s.alerts).where(eq(s.alerts.personId, id)),
     notes: await ctx.db.select().from(s.personNotes).where(eq(s.personNotes.personId, id)),
+    barriers: await ctx.db.select().from(s.barriers).where(eq(s.barriers.personId, id)),
+    referrals: await ctx.db.select().from(s.referrals).where(eq(s.referrals.personId, id)),
     rides: await ctx.db.select().from(s.rides).where(eq(s.rides.personId, id)),
   };
   await audit(ctx, staff, 'person.export', id);

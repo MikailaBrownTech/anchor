@@ -99,6 +99,12 @@ Staff add an email instead of a phone. The person gets an invitation and joins b
 - Delivery is not tracked, so unanswered emails do not raise "no reply" alerts.
 - Email addresses go beyond the PRD data list (NFR-2). Update it and include email in the legal review.
 
+## Before release, barriers and referrals
+- **Releases:** add a person before they are out, with the date they are due out. Nothing is texted or emailed until that day (no path can: the one place every text goes through refuses a held person, even a forced one). On the day the scheduler sends their first messages, starts their check-in clock and takes them off hold. "They are out now" does the same early. The **Releases** page lists who is due out in the next 3 weeks or out in the last 10 days, whether a first visit is booked, open barriers, and the case manager; people due out or out with no visit booked appear in the to-do list.
+- **Barriers:** per person, ID, insurance, a phone, a way to get to appointments, housing, and other, each open, being worked on, done or not a problem, with a note and an owner. A visit missed for "no ride", "no ID" or "could not reach" opens the matching barrier by itself. They are on a person's **Barriers** tab and counted on the Releases page.
+- **Referrals:** referred, accepted, waitlisted, intake scheduled, intake attended, still attending at 30 days, declined, lost. Booking a treatment visit starts or advances a referral, recording it kept or missed moves it on (a missed intake goes back to be rescheduled), and a month after intake with another kept visit it becomes "still attending". The **Referrals** page shows the funnel, each provider's results and openings (which staff update after they call), and every referral with a menu to move it by hand. Referrals waiting over 3 days appear in the to-do list.
+- Notes on barriers and referrals are cleared when a person's data is removed; the kinds, statuses and counts stay.
+
 ## Rides
 A person asks with RIDE (text), the "I need a ride" button on their plan page, or the email button. That raises a Ride needed alert. Staff close it with **Bus pass arranged** or **Ride arranged** (one tap, with optional pickup place, time and note), which logs it on **Rides**, texts the person that it is arranged, and closes the alert.
 - **Rides page:** counts by month, a log (mark each done or cancelled), and the visits in the next 3 days that still need a ride, each with one-tap Bus pass and Ride buttons.
