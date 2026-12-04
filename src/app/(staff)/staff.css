@@ -346,3 +346,9 @@
 .app .filterbar .filters { margin: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
 .app .filterbar label { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .app .filterbar form.filters { border-top: 1px solid var(--line); padding-top: 10px; justify-content: flex-start; }
+
+/* ---- Resource links ---- */
+.app .links { list-style: none; margin: 0; padding: 0; }
+.app .links li { display: grid; gap: 2px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.app .links li:last-child { border-bottom: 0; }
+.app .links a { display: inline-flex; align-items: center; gap: 6px; width: fit-content; font-weight: 600; }

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { BarChart3, Building2, DoorOpen, Menu, X, Workflow, Bell, CalendarDays, Car, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, UserRound, UserRoundPlus, Users, UsersRound } from 'lucide-react';
+import { BarChart3, Building2, DoorOpen, Link2, Menu, X, Workflow, Bell, CalendarDays, Car, LayoutDashboard, MessageSquare, QrCode, Trash2, UserPlus, UserRound, UserRoundPlus, Users, UsersRound } from 'lucide-react';
 
 const LINKS = [
   { group: '', href: '/caseload', label: 'Dashboard', icon: LayoutDashboard, manager: false },
@@ -16,6 +16,7 @@ const LINKS = [
   { group: '', href: '/calendar', label: 'Calendar', icon: CalendarDays, manager: false },
   { group: '', href: '/people', label: 'People', icon: Users, manager: false },
   { group: '', href: '/people/new', label: 'Add a person', icon: UserPlus, manager: false },
+  { group: '', href: '/resources', label: 'Resources', icon: Link2, manager: false },
   { group: 'Program tools', href: '/cards', label: 'Release cards', icon: QrCode, manager: false },
   { group: 'Program tools', href: '/providers', label: 'Providers', icon: Building2, manager: false },
   { group: 'Program tools', href: '/templates', label: 'Text messages', icon: MessageSquare, manager: false },
