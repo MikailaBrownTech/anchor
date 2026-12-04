@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import * as ops from '@/server/staff';
+import { listProviders, removeProvider, saveProvider } from '@/server/providers';
 import { weekOfVisits } from '@/server/calendar';
 import { awaitingEnrollment } from '@/server/waiting';
 import { PHONE_PLACE } from '@/server/booking';
@@ -113,5 +114,21 @@ describe('calendar week', () => {
     const next = await weekOfVisits(x.t.ctx, x.priya, 1);
     expect(next.days[0].key).toBe('2026-11-30');
     expect(next.days[0].visits).toHaveLength(1);
+  });
+});
+
+describe('saved providers', () => {
+  it('saves once, updates by name, and only a manager removes', async () => {
+    const x = await setup();
+    const a = await saveProvider(x.t.ctx, x.dana, { name: 'Community Clinic', place: '1 Main St', phone: '216-555-0100' });
+    await saveProvider(x.t.ctx, x.dana, { name: 'Community Clinic', place: '2 Main St' });
+    const list = await listProviders(x.t.ctx, x.dana);
+    expect(list).toHaveLength(1);
+    expect(list[0].place).toBe('2 Main St');
+    expect(list[0].type).toBe('Treatment intake');
+    await expect(saveProvider(x.t.ctx, x.dana, { name: ' ', place: 'x' })).rejects.toThrow(/name/);
+    await expect(removeProvider(x.t.ctx, x.dana, a.id)).rejects.toThrow(/program manager/);
+    await removeProvider(x.t.ctx, x.priya, a.id);
+    expect(await listProviders(x.t.ctx, x.dana)).toHaveLength(0);
   });
 });

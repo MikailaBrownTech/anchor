@@ -9,6 +9,8 @@ import { makePlanToken } from '@/server/plan-token';
 import { emailIsLive, getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { canManage, FAILURE_REASONS, personRecord, toLocalInput } from '@/server/staff';
+import { listProviders } from '@/server/providers';
+import { VisitForm } from '../../visit-form';
 import { addVisit, changePerson, changeVisit, removeData, requestDeletion } from '../../actions';
 import { ALERT_LABEL, AlertIcon, Avatar, cap, Message, Panel, StatusTag, type Flash } from '../../ui';
 
@@ -31,6 +33,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const record = Number.isInteger(id) ? await personRecord(ctx, staff, id) : null;
   if (!record) notFound();
   const { person, appointments, messages, alerts, consents } = record;
+  const providers = await listProviders(ctx, staff);
+  const done = appointments.filter((a) => a.status !== 'cancelled' && a.kind === 'treatment').sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime())[0];
+  const lastVisit = done ? { provider: done.provider, type: done.type, place: done.place, phone: done.providerPhone, time: toLocalInput(done.startsAt).slice(11, 16) } : null;
   const q = await searchParams;
   const stopped = person.status === 'stopped';
   const tabs = TABS.filter((t) => !(stopped && t.id === 'settings'));
@@ -243,22 +248,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
           </div>
           {!stopped && (
             <Panel icon={CalendarDays} title="Add a visit">
-              <form action={addVisit}>
-                {hidden}
-                <label>What is it?
-                  <select name="kind" defaultValue="treatment">
-                    <option value="treatment">Treatment visit (counted in outcomes)</option>
-                    <option value="contact">Time with a case manager</option>
-                  </select>
-                </label>
-                <label>Date and time (Cleveland)<input type="datetime-local" name="when" required /></label>
-                <label>Provider<input name="provider" required /></label>
-                <label>Type<input name="type" defaultValue="Treatment intake" /></label>
-                <label>Place (address)<input name="place" required /></label>
-                <label>Provider phone<input name="providerPhone" /></label>
-                <label className="check"><input type="checkbox" name="confirmed" /> Confirmed with the provider</label>
-                <p><button>Save and text the person</button></p>
-              </form>
+              <VisitForm action={addVisit} providers={providers} last={lastVisit} hidden={hidden} />
             </Panel>
           )}
         </div>

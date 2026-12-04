@@ -177,3 +177,18 @@ export const messageTemplates = pgTable(
   },
   (t) => [uniqueIndex('message_templates_version_idx').on(t.orgId, t.key, t.version)],
 );
+
+/** A clinic or program an organization sends people to, saved once so visits can be booked by picking it. */
+export const providers = pgTable(
+  'providers',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    name: text('name').notNull(),
+    type: text('type').notNull().default('Treatment intake'), // the usual kind of visit there
+    place: text('place').notNull(), // address
+    phone: text('phone'),
+    createdAt: at('created_at'),
+  },
+  (t) => [uniqueIndex('providers_org_name_idx').on(t.orgId, t.name)],
+);

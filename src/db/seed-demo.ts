@@ -40,6 +40,12 @@ async function main() {
   const marcus = team.find((m) => m.email === 'marcus@demo.test')!;
   const priya = team.find((m) => m.email === 'priya@demo.test')!;
 
+  await db.insert(s.providers).values([
+    { orgId: org.id, name: 'Community Clinic', type: 'Treatment intake', place: '123 Example Ave, Cleveland', phone: '2165550130' },
+    { orgId: org.id, name: 'Lakeside Counseling', type: 'Counseling', place: '45 Sample Rd, Cleveland', phone: '2165550131' },
+    { orgId: org.id, name: 'Riverside Health', type: 'Medication visit', place: '900 Demo Blvd, Cleveland', phone: '2165550132' },
+  ]).onConflictDoNothing();
+
   if (process.argv.includes('--reset')) {
     const old = await db.select({ id: s.people.id }).from(s.people)
       .where(or(like(s.people.phone, '21655502%'), like(s.people.phone, '21655503%'), like(s.people.email, '%@demo.test')));

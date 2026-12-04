@@ -10,6 +10,7 @@ import type { Ctx } from '@/server/ctx';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
+import { removeProvider, saveProvider } from '@/server/providers';
 import { quickAction } from '@/server/quick-actions';
 import { setEmailAlerts } from '@/server/staff-email';
 import { recordDeletionRequest, removePersonData } from '@/server/retention';
@@ -119,10 +120,32 @@ export async function assignAlert(f: FormData) {
   await act(`/alerts/${alertId}`, 'Assignment saved.', (ctx, staff) => staffOps.assignAlert(ctx, staff, alertId, ownerId));
 }
 
+/** Where a visit form returns to: an alert screen it was opened from, or the person's page. Nothing else is accepted. */
+function visitBack(f: FormData, personId: number): string {
+  const back = str(f, 'back');
+  return /^\/alerts\/\d+$/.test(back) ? back : personPage(f, personId);
+}
+
 export async function addVisit(f: FormData) {
   const personId = id(f, 'personId');
-  await act(personPage(f, personId), 'Visit saved and the person was texted.', (ctx, staff) =>
-    staffOps.createAppointment(ctx, staff, personId, visitInput(f)));
+  await act(visitBack(f, personId), 'Visit saved and the person was texted.', async (ctx, staff) => {
+    const input = visitInput(f);
+    await staffOps.createAppointment(ctx, staff, personId, input);
+    // Keep a provider typed in by hand for next time, so it is a pick from then on.
+    if (on(f, 'saveProvider') && input.kind !== 'contact') {
+      await saveProvider(ctx, staff, { name: input.provider, type: input.type, place: input.place, phone: input.providerPhone });
+    }
+  });
+}
+
+export async function addProvider(f: FormData) {
+  await act('/providers', 'Provider saved.', (ctx, staff) =>
+    saveProvider(ctx, staff, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') }));
+}
+
+export async function deleteProvider(f: FormData) {
+  const providerId = id(f, 'providerId');
+  await act('/providers', 'Provider removed.', (ctx, staff) => removeProvider(ctx, staff, providerId));
 }
 
 export async function changeVisit(f: FormData) {

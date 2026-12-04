@@ -6,8 +6,10 @@ import { fmtWhen } from '@/lib/time';
 import { actionsFor } from '@/server/quick-actions';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
-import { alertContext, assignableStaff, audit, canManage, FAILURE_REASONS, getAlert, listAlerts } from '@/server/staff';
-import { assignAlert, changeDue, claimAlert, closeAlert, markAlertDone, runQuickAction } from '../../actions';
+import { alertContext, assignableStaff, audit, canManage, FAILURE_REASONS, getAlert, listAlerts, toLocalInput } from '@/server/staff';
+import { listProviders } from '@/server/providers';
+import { VisitForm } from '../../visit-form';
+import { addVisit, assignAlert, changeDue, claimAlert, closeAlert, markAlertDone, runQuickAction } from '../../actions';
 import { FilterList } from '../../filter-list';
 import { ALERT_LABEL, AlertIcon, AlertTags, Avatar, cap, Message, ownerText, Panel, PriorityTag, StatusTag, type Flash } from '../../ui';
 
@@ -25,6 +27,7 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
     alertContext(ctx, staff, person.id),
     canManage(staff) ? assignableStaff(ctx, staff) : [],
   ]);
+  const providers = await listProviders(ctx, staff);
   const priority = queue.find((a) => a.alert.id === alert.id)?.priority;
   await audit(ctx, staff, 'view.alert', person.id, `alert ${alert.id}`);
   const mayClose = alert.status !== 'closed' && (alert.ownerId === staff.id || canManage(staff));
@@ -184,6 +187,17 @@ export default async function AlertPage({ params, searchParams }: { params: Prom
               <p className="muted">Cleveland time. The alert stays open.</p>
               <p><button className="alt wide">Change follow-up time</button></p>
             </form>
+          )}
+          {alert.status !== 'closed' && person.status !== 'stopped' && (mayClose || alert.status === 'open') && (
+            <details>
+              <summary><b>Book a visit for {person.name.split(' ')[0]}</b></summary>
+              <VisitForm
+                action={addVisit}
+                providers={providers}
+                last={next ? { provider: next.provider, type: next.type, place: next.place, phone: next.providerPhone, time: toLocalInput(next.startsAt).slice(11, 16) } : null}
+                hidden={<><input type="hidden" name="personId" value={person.id} /><input type="hidden" name="back" value={`/alerts/${alert.id}`} /></>}
+              />
+            </details>
           )}
           {alert.status === 'claimed' && !mayClose && <p>{ownerName} is working on this.</p>}
           {canManage(staff) && alert.status !== 'closed' && (
