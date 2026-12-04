@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
-  Bell, CalendarDays, ChevronRight, ClipboardList, Clock, FileText, Home, Mail, MessageSquare, Phone, Printer, Settings, ShieldCheck, Trash2, UserCheck, UserRound,
+  Bell, CalendarDays, ChevronRight, ClipboardList, Clock, FileText, Home, Mail, MessageSquare, Phone, Printer, Settings, ShieldCheck, StickyNote, Trash2, UserCheck, UserRound,
 } from 'lucide-react';
 import { fmtPhone } from '@/lib/phone';
 import { fmtDate, fmtWhen } from '@/lib/time';
@@ -12,9 +12,10 @@ import { assignableStaff, canManage, FAILURE_REASONS, personRecord, staffNames, 
 import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
 import { RIDE_KINDS, ridesForPerson, type RideKind } from '@/server/rides';
-import { CaseManagerSuggest, Handoff, PersonSummary, ProviderSuggest } from '../../ai-helpers';
+import { CaseManagerSuggest, Handoff, NoteComposer, PersonSummary, ProviderSuggest } from '../../ai-helpers';
+import { listNotes } from '@/server/notes';
 import { VisitForm } from '../../visit-form';
-import { addVisit, changePerson, setCaseManager, changeVisit, removeData, requestDeletion } from '../../actions';
+import { addVisit, changePerson, removeNoteEntry, setCaseManager, changeVisit, removeData, requestDeletion } from '../../actions';
 import { ALERT_LABEL, AlertIcon, Avatar, cap, Message, Panel, StatusTag, type Flash } from '../../ui';
 
 export const dynamic = 'force-dynamic';
@@ -22,6 +23,7 @@ export const dynamic = 'force-dynamic';
 const TABS = [
   { id: 'overview', label: 'Overview', icon: Home },
   { id: 'visits', label: 'Visits', icon: CalendarDays },
+  { id: 'notes', label: 'Notes', icon: StickyNote },
   { id: 'texts', label: 'Messages', icon: MessageSquare },
   { id: 'privacy', label: 'Consent & privacy', icon: ShieldCheck },
   { id: 'settings', label: 'Settings', icon: Settings },
@@ -47,6 +49,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   const stopped = person.status === 'stopped';
   const tabs = TABS.filter((t) => !(stopped && t.id === 'settings'));
   const tab = tabs.some((t) => t.id === q.tab) ? q.tab! : 'overview';
+  const notes = tab === 'notes' ? await listNotes(ctx, staff, person.id) : [];
   const here = (to: string) => `/people/${person.id}${to === 'overview' ? '' : `?tab=${to}`}`;
   const planPath = `/p/${makePlanToken(ctx, person.id)}`;
   // Each form says which tab it is on, so the page comes back to it afterwards.
@@ -287,6 +290,32 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
               <VisitForm action={addVisit} providers={providers} last={lastVisit} hidden={hidden} rideLikely={appointments.some((v) => v.status === 'missed' && v.missedReason === 'no ride')} />
             </Panel>
           )}
+        </div>
+      )}
+
+      {tab === 'notes' && (
+        <div className="cols two">
+          <Panel icon={StickyNote} title="Add a note">
+            <NoteComposer personId={person.id} tab={tab} enabled={aiEnabled()} />
+          </Panel>
+          <Panel icon={StickyNote} title={`Notes (${notes.length})`}>
+            {notes.length === 0 && <p className="muted">No notes yet. Notes are dated and signed, and stay with this person&apos;s record. Keep them to what happened and what is next, with no clinical details.</p>}
+            <ul className="timeline">
+              {notes.map(({ note, authorName }) => (
+                <li key={note.id}>
+                  <b>{authorName ?? 'Staff'}</b> <span className="muted">· {fmtWhen(note.createdAt)}</span>
+                  {note.source === 'ai' && <> <span className="tag">AI-assisted</span></>}
+                  <div style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{note.body}</div>
+                  {(note.authorId === staff.id || canManage(staff)) && (
+                    <form action={removeNoteEntry} className="row" style={{ justifyContent: 'flex-start' }}>
+                      {hidden}<input type="hidden" name="noteId" value={note.id} />
+                      <button className="alt small">Remove</button>
+                    </form>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Panel>
         </div>
       )}
 

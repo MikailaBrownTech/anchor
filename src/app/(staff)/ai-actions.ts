@@ -3,16 +3,19 @@
 // AI helpers for staff. Each one signs the caller in first, and returns text for the screen to show.
 // Nothing here saves or sends anything: staff read it, edit it, and decide.
 import {
-  draftCloseNote, handoffNote, outcomePatterns, spanishPreview, suggestCaseManager, suggestNextSteps, suggestProviders, suggestReply,
-  suggestWording, summarizePerson, triageAlerts, weeklyBrief, type Ranked,
+  draftCloseNote, draftNoteEntry, handoffNote, outcomePatterns, spanishPreview, suggestCaseManager, suggestNextSteps, suggestProviders, suggestReply,
+  suggestWording, summarizePerson, triageAlerts, weeklyBrief, type NextStep, type Ranked,
 } from '@/server/ai';
+import { addNote } from '@/server/notes';
+import { applyNextStep, sendApprovedReply } from '@/server/replies';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
-import { UserError } from '@/server/staff';
+import { claimAlert, UserError } from '@/server/staff';
 
 export type AiResult = {
   text?: string; steps?: string[]; error?: string;
   ranked?: Ranked[];
+  options?: { personId: number; steps: NextStep[] };
   pick?: { id: number; name: string; reason: string };
   picks?: { id: number; name: string; reason: string }[];
   reply?: { key: string; label: string; sample: string; reason: string };
@@ -35,7 +38,7 @@ const num = (v: unknown) => {
 };
 
 export async function aiNextSteps(alertId: number): Promise<AiResult> {
-  return run(async (ctx, staff) => ({ steps: await suggestNextSteps(ctx, staff, num(alertId)) }));
+  return run(async (ctx, staff) => ({ options: await suggestNextSteps(ctx, staff, num(alertId)) }));
 }
 
 export async function aiCloseNote(alertId: number, choices: string[], extra: string): Promise<AiResult> {
@@ -85,4 +88,34 @@ export async function aiPatterns(): Promise<AiResult> {
 
 export async function aiSpanish(key: string, current: string): Promise<AiResult> {
   return run(async (ctx, staff) => ({ text: await spanishPreview(ctx, staff, String(key), String(current ?? '').slice(0, 1000)) }));
+}
+
+// ---- Doing what an AI suggestion offers. Each is something staff could already do by hand. -------------------
+
+export async function aiApplyStep(alertId: number, kind: string, key: string, text: string): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ text: await applyNextStep(ctx, staff, num(alertId), String(kind), String(key ?? ''), String(text ?? '').slice(0, 600)) }));
+}
+
+export async function aiSendReply(alertId: number, key: string): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ text: await sendApprovedReply(ctx, staff, num(alertId), String(key)) }));
+}
+
+/** Saves AI-drafted text as a note on a person's record, marked as AI-assisted. */
+export async function aiSaveNote(personId: number, text: string): Promise<AiResult> {
+  return run(async (ctx, staff) => {
+    await addNote(ctx, staff, num(personId), String(text ?? ''), 'ai');
+    return { text: 'Saved as a note on their record.' };
+  });
+}
+
+export async function aiClaim(alertId: number): Promise<AiResult> {
+  return run(async (ctx, staff) => {
+    const ok = await claimAlert(ctx, staff, num(alertId));
+    if (!ok) throw new UserError('Someone else already has it, or it is already started.');
+    return { text: 'You are on it.' };
+  });
+}
+
+export async function aiNoteDraft(personId: number, rough: string): Promise<AiResult> {
+  return run(async (ctx, staff) => ({ text: await draftNoteEntry(ctx, staff, num(personId), String(rough ?? '').slice(0, 800)) }));
 }

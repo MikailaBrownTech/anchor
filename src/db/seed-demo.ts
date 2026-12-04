@@ -73,6 +73,7 @@ async function main() {
     const ids = old.map((p) => p.id);
     if (ids.length) {
       await db.delete(s.messages).where(inArray(s.messages.personId, ids));
+      await db.delete(s.personNotes).where(inArray(s.personNotes.personId, ids));
       await db.delete(s.rides).where(inArray(s.rides.personId, ids));
       await db.delete(s.alerts).where(inArray(s.alerts.personId, ids));
       await db.delete(s.appointments).where(inArray(s.appointments.personId, ids));
@@ -115,6 +116,8 @@ async function main() {
     says?: Say[];
     /** A text the app sent that nobody answered. */
     unanswered?: { at: Date; message: Message; kind: string }[];
+    /** Notes staff have written. */
+    notes?: { body: string; at: Date; ai?: boolean; by?: 'dana' | 'marcus' | 'priya' }[];
     /** Bus passes and rides already arranged. */
     rides?: { kind: 'bus_pass' | 'ride'; status: string; at: Date; pickupPlace?: string; pickupMinutesBefore?: number; note?: string; visitIndex?: number }[];
     /** Where they are in booking a case manager contact. */
@@ -149,16 +152,25 @@ async function main() {
     // ---- Attendance question and recent visits ----
     { name: 'Janelle Foster', phone: '2165550207', joined: 8, visits: [kept(-1, P.hitchcock, true)] },
     { name: 'Omar Haddad', phone: '2165550208', joined: 9, visits: [kept(-2, P.murtis)] },
-    { name: 'Tasha Greene', phone: '2165550209', joined: 12, visits: [kept(-3, P.frontline), soon(4, P.frontline)] },
+    { name: 'Tasha Greene', phone: '2165550209', joined: 12, visits: [kept(-3, P.frontline), soon(4, P.frontline)],
+      notes: [
+        { at: ago(3 * DAY), body: 'Kept her first visit. She said the bus was easy and she would like the same time next week. Booked it.', by: 'marcus' },
+        { at: ago(9 * DAY), body: 'Intake call. Agreed to texts. Prefers mornings. Backup contact is her sister.', by: 'marcus' },
+      ] },
     // ---- Missed visits: some with an alert, some waiting for follow-up ----
     { name: 'Leon Whitaker', phone: '2165550210', joined: 7, visits: [missed(-1, P.stella, { sweptAt: ago(2 * H) })],
       alerts: [{ kind: 'missed', reason: 'Visit time passed. Record whether it was kept or missed.', status: 'open', dueAt: ahead(3 * H) }] },
     { name: 'Gloria Mendez', phone: '2165550211', joined: 14, visits: [missed(-2, P.catholic, { missedReason: 'no ID' })] },
     { name: 'Andre Coleman', phone: '2165550212', joined: 11, visits: [missed(-1, P.metro)] },
     { name: 'Priscilla Owens', phone: '2165550213', joined: 20, visits: [missed(-9, P.nfp), missed(-4, P.nfp, { missedReason: 'program full' })],
+      notes: [
+        { at: ago(4 * DAY), ai: true, body: 'Missed her second visit because the program was full. A bus pass was used for the first miss. A new time has not been booked yet; this is the next step.', by: 'dana' },
+        { at: ago(8 * DAY), body: 'Arranged a bus pass after she said transportation was the problem. Gave her the crisis numbers.', by: 'dana' },
+      ],
       rides: [{ kind: 'bus_pass', status: 'done', at: ago(8 * DAY), visitIndex: 0 }] },
     // ---- Open alerts of every kind and priority ----
     { name: 'Marvin Lewis', phone: '2165550214', joined: 3, booking: 'asked',
+      notes: [{ at: ago(30 * 60_000), body: 'Texted HELP. Called the number on file, no answer. Left a voicemail asking him to call back. Will try again this afternoon.', by: 'dana' }],
       alerts: [{ kind: 'help', reason: 'Person replied HELP. Follow up today.', status: 'open', dueAt: ahead(2 * H), createdAt: ago(40 * 60_000) }],
       says: [{ at: ago(40 * 60_000), word: 'HELP' }] },
     { name: 'Keisha Thompson', phone: '2165550215', joined: 6, visits: [{ ...soon(2, P.hitchcock), rideNeeded: true }],
@@ -190,7 +202,8 @@ async function main() {
       alerts: [{ kind: 'help', reason: 'Check-in reply 3: needs help today.', status: 'open', createdAt: ago(25 * 60_000), dueAt: ahead(H) }],
       says: [{ at: ago(25 * 60_000), word: '3' }] },
     // ---- Joined, asked for a phone call or a visit with a case manager, no treatment visit yet ----
-    { name: 'Sheila Armstrong', phone: '2165550225', joined: 5, booking: 'phone', visits: [contact(1, 'phone')] },
+    { name: 'Sheila Armstrong', phone: '2165550225', joined: 5, booking: 'phone', visits: [contact(1, 'phone')],
+      notes: [{ at: ago(2 * DAY), body: 'Chose a phone call for enrollment. Best time is late morning. Needs a referral to an outpatient provider after the call.', by: 'priya' }] },
     { name: 'Roland Peck', phone: '2165550226', joined: 6, booking: 'visit', visits: [contact(2, 'visit')] },
     { name: 'Yusuf Rahman', phone: '2165550227', joined: 4, booking: 'choosing', extra: { chatState: 'awaiting_slot', chatData: { mode: 'phone' } } },
     // ---- Stopped responding ----
@@ -342,6 +355,12 @@ async function main() {
         ...(past ? { remindedDayBeforeAt: new Date(v.startsAt.getTime() - 18 * H), askedAttendanceAt: new Date(v.startsAt.getTime() + 2 * H) } : {}),
       }).returning({ id: s.appointments.id, startsAt: s.appointments.startsAt });
       inserted.push(vr);
+    }
+    for (const n of p.notes ?? []) {
+      await db.insert(s.personNotes).values({
+        orgId: org.id, personId: row.id, body: n.body, source: n.ai ? 'ai' : 'staff', createdAt: n.at,
+        authorId: ({ dana: dana.id, marcus: marcus.id, priya: priya.id })[n.by ?? 'dana'],
+      });
     }
     for (const r of p.rides ?? []) {
       const visit = inserted[r.visitIndex ?? 0];

@@ -11,6 +11,7 @@ import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
 import { removeProvider, saveProvider, updateProvider } from '@/server/providers';
+import { addNote, deleteNote } from '@/server/notes';
 import { arrangeForVisit, setRideStatus } from '@/server/rides';
 import { quickAction } from '@/server/quick-actions';
 import { setEmailAlerts } from '@/server/staff-email';
@@ -44,7 +45,7 @@ async function act(back: string, done: string, op: (ctx: Ctx, staff: Staff) => P
   redirect(`${path}?${query ? `${query}&` : ''}${problem ? 'error' : 'ok'}=${encodeURIComponent(problem ?? done)}`);
 }
 
-const PERSON_TABS = ['visits', 'texts', 'privacy', 'settings'];
+const PERSON_TABS = ['visits', 'notes', 'texts', 'privacy', 'settings'];
 /** The person's page, on the tab the form was sent from. Only known tab names reach the address. */
 function personPage(f: FormData, personId: number): string {
   const tab = str(f, 'tab');
@@ -256,4 +257,15 @@ export async function arrangeRideFor(f: FormData) {
 export async function changeRide(f: FormData) {
   const rideId = id(f, 'rideId');
   await act('/rides', 'Saved.', (ctx, staff) => setRideStatus(ctx, staff, rideId, str(f, 'status')));
+}
+
+export async function addNoteEntry(f: FormData) {
+  const personId = id(f, 'personId');
+  await act(personPage(f, personId), 'Note saved.', (ctx, staff) => addNote(ctx, staff, personId, str(f, 'body'), str(f, 'source') === 'ai' ? 'ai' : 'staff'));
+}
+
+export async function removeNoteEntry(f: FormData) {
+  const personId = id(f, 'personId');
+  const noteId = id(f, 'noteId');
+  await act(personPage(f, personId), 'Note removed.', (ctx, staff) => deleteNote(ctx, staff, noteId));
 }

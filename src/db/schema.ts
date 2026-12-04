@@ -215,3 +215,18 @@ export const rides = pgTable(
   },
   (t) => [index('rides_org_idx').on(t.orgId, t.createdAt)],
 );
+
+/** A dated note staff keep about a person. Non-clinical. Some are drafted with AI help and say so. */
+export const personNotes = pgTable(
+  'person_notes',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    personId: integer('person_id').notNull().references(() => people.id),
+    authorId: integer('author_id').references(() => staff.id),
+    body: text('body').notNull(),
+    source: text('source').notNull().default('staff'), // 'staff', or 'ai' when an AI draft was used
+    createdAt: at('created_at'),
+  },
+  (t) => [index('person_notes_person_idx').on(t.personId, t.createdAt)],
+);

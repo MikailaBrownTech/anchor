@@ -5,6 +5,9 @@ import { clevelandToUtc } from '@/lib/hours';
 import { sendAutoTexts } from '@/server/auto-texts';
 import { handleInbound } from '@/server/messaging';
 import { removePersonData } from '@/server/retention';
+import { addNote, deleteNote, listNotes } from '@/server/notes';
+import { applyNextStep, isReplyKey, sendApprovedReply } from '@/server/replies';
+import * as ops from '@/server/staff';
 import { arrangeForVisit, likelyNeedsRide, listRides, rideStats, ridesToArrange, setRideNeeded, setRideStatus } from '@/server/rides';
 import { quickAction } from '@/server/quick-actions';
 import { TOUR_PAGES, pageFor } from '../src/app/(staff)/tour-steps';
@@ -144,5 +147,85 @@ describe('the staff tour', () => {
   it('the person page and the add-person page are not confused', () => {
     expect(pageFor('/people/new')!.key).toBe('new-person');
     expect(pageFor('/people/7')!.key).toBe('person');
+  });
+});
+
+describe('notes', () => {
+  it('are dated and signed, newest first, and can be marked as AI-assisted', async () => {
+    const x = await setup();
+    await addNote(x.t.ctx, x.dana, x.person.id, '  Called, left a voicemail.  ');
+    x.t.advance(60_000);
+    await addNote(x.t.ctx, x.priya, x.person.id, 'Agreed a new time.', 'ai');
+    const list = await listNotes(x.t.ctx, x.dana, x.person.id);
+    expect(list.map((n) => n.note.body)).toEqual(['Agreed a new time.', 'Called, left a voicemail.']);
+    expect(list[0].note.source).toBe('ai');
+    expect(list[0].authorName).toBe('priya');
+    expect(list[1].note.source).toBe('staff');
+  });
+  it('need some text and have a limit', async () => {
+    const x = await setup();
+    await expect(addNote(x.t.ctx, x.dana, x.person.id, '   ')).rejects.toThrow(/Write the note/);
+    await expect(addNote(x.t.ctx, x.dana, x.person.id, 'x'.repeat(1001))).rejects.toThrow(/under 1000/);
+  });
+  it('only the author or a program manager can remove one', async () => {
+    const x = await setup();
+    const lee = (await x.t.ctx.db.insert(s.staff).values({ orgId: x.org.id, name: 'lee', role: 'case_manager', email: 'l@x.test', authUserId: 'a-l' }).returning())[0];
+    const mine = await addNote(x.t.ctx, x.dana, x.person.id, 'Mine.');
+    await expect(deleteNote(x.t.ctx, lee, mine.id)).rejects.toThrow(/wrote a note/);
+    await deleteNote(x.t.ctx, x.dana, mine.id);
+    const other = await addNote(x.t.ctx, x.dana, x.person.id, 'Another.');
+    await deleteNote(x.t.ctx, x.priya, other.id); // a manager may
+    expect(await listNotes(x.t.ctx, x.dana, x.person.id)).toHaveLength(0);
+  });
+  it('are removed with the rest of a person\'s data', async () => {
+    const x = await setup();
+    await addNote(x.t.ctx, x.dana, x.person.id, 'Something personal.');
+    await removePersonData(x.t.ctx, x.priya, x.person.id);
+    expect(await x.t.ctx.db.select().from(s.personNotes)).toHaveLength(0);
+  });
+});
+
+describe('doing what an AI suggestion offers', () => {
+  async function withAlert() {
+    const x = await setup();
+    await handleInbound(x.t.ctx, PHONE, ORG_NUMBER, 'HELP');
+    const [alert] = await x.t.ctx.db.select().from(s.alerts).where(eq(s.alerts.kind, 'help'));
+    return { ...x, alert };
+  }
+  it('saves a step as an AI-assisted note', async () => {
+    const x = await withAlert();
+    const said = await applyNextStep(x.t.ctx, x.dana, x.alert.id, 'note', '', 'Try a call tomorrow morning.');
+    expect(said).toMatch(/Saved as a note/);
+    const [n] = await x.t.ctx.db.select().from(s.personNotes);
+    expect(n.source).toBe('ai');
+    expect(n.body).toBe('Try a call tomorrow morning.');
+  });
+  it('moves the follow-up to the next weekday morning', async () => {
+    const x = await withAlert();
+    await applyNextStep(x.t.ctx, x.dana, x.alert.id, 'followup', '', '');
+    const [a] = await x.t.ctx.db.select().from(s.alerts).where(eq(s.alerts.id, x.alert.id));
+    expect(a.dueAt?.getTime()).toBe(at(24, 10).getTime()); // Monday 1 PM now, so Tuesday 10 AM
+  });
+  it('sends only an approved reply, and only from the allowed list', async () => {
+    const x = await withAlert();
+    const before = x.texts().length;
+    expect(await sendApprovedReply(x.t.ctx, x.dana, x.alert.id, 'tried_reaching')).toMatch(/was sent/);
+    expect(x.texts().length).toBe(before + 1);
+    expect(x.texts().at(-1)).toMatch(/We tried to reach you/);
+    await expect(sendApprovedReply(x.t.ctx, x.dana, x.alert.id, 'consent')).rejects.toThrow(/cannot be sent/);
+    expect(isReplyKey('remind_today')).toBe(false);
+    await expect(applyNextStep(x.t.ctx, x.dana, x.alert.id, 'delete_everything', '', '')).rejects.toThrow(/cannot be done/);
+  });
+  it('says so when the person cannot be texted', async () => {
+    const x = await withAlert();
+    await x.t.ctx.db.update(s.people).set({ callsOnly: true }).where(eq(s.people.id, x.person.id));
+    expect(await sendApprovedReply(x.t.ctx, x.dana, x.alert.id, 'help')).toMatch(/No message was sent/);
+  });
+  it('does not touch another organization\'s alert', async () => {
+    const x = await withAlert();
+    const other = (await x.t.ctx.db.insert(s.orgs).values({ name: 'Other', smsNumber: '2165550999' }).returning())[0];
+    const outsider = (await x.t.ctx.db.insert(s.staff).values({ orgId: other.id, name: 'out', role: 'case_manager', email: 'o@x.test', authUserId: 'a-o' }).returning())[0];
+    await expect(sendApprovedReply(x.t.ctx, outsider, x.alert.id, 'help')).rejects.toThrow(/not found/);
+    expect(await ops.getAlert(x.t.ctx, outsider, x.alert.id)).toBeNull();
   });
 });

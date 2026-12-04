@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 export type SavedProvider = { id: number; name: string; type: string; place: string; phone: string | null };
 /** The most recent visit for this person, to copy from. `time` is HH:MM in Cleveland. */
@@ -44,6 +44,19 @@ export function VisitForm({ action, providers, last, hidden, submit = 'Save and 
   const [place, setPlace] = useState('');
   const [phone, setPhone] = useState('');
   const [when, setWhen] = useState('');
+
+  // The "Use this provider" button on an AI suggestion picks it here.
+  useEffect(() => {
+    const pickFromSuggestion = (e: Event) => {
+      const found = providers.find((x) => String(x.id) === String((e as CustomEvent).detail));
+      if (!found) return;
+      setKind('treatment');
+      setPick(String(found.id));
+      setProvider(found.name); setType(found.type); setPlace(found.place); setPhone(found.phone ?? '');
+    };
+    window.addEventListener('anchor:pick-provider', pickFromSuggestion);
+    return () => window.removeEventListener('anchor:pick-provider', pickFromSuggestion);
+  }, [providers]);
 
   const choose = (value: string) => {
     setPick(value);

@@ -11,6 +11,7 @@ import * as s from '@/db/schema';
 import { localDateKey } from '@/lib/time';
 import type { Ctx } from './ctx';
 import { patternData } from './patterns';
+import { REPLY_KEYS, type ReplyKey } from './replies';
 import { listProviders } from './providers';
 import { audit, canManage, getAlert, getPerson, listAlerts, personRecord, UserError, type Staff } from './staff';
 import { weeklySummary } from './summary';
@@ -83,7 +84,21 @@ You are given no names or phone numbers; do not invent any. If something suggest
 
 // ---- 1. Next steps on an alert --------------------------------------------------------------------
 
-export async function suggestNextSteps(ctx: Ctx, staff: Staff, alertId: number): Promise<string[]> {
+/** What pressing "do it" on a step does. Only these, so the AI can suggest but never do anything else. */
+export type StepAction = { kind: 'note' | 'text' | 'followup' | 'visit'; key?: ReplyKey; label: string };
+export type NextStep = { text: string; action: StepAction | null };
+
+const ACTIONS: Record<string, StepAction> = {
+  note: { kind: 'note', label: 'Save as a note' },
+  'text:help': { kind: 'text', key: 'help', label: 'Send the help reply (texts them)' },
+  'text:ride': { kind: 'text', key: 'ride', label: 'Send the ride reply (texts them)' },
+  'text:tried_reaching': { kind: 'text', key: 'tried_reaching', label: 'Send "we tried to reach you" (texts them)' },
+  'text:thanks': { kind: 'text', key: 'thanks', label: 'Send a thank-you reply (texts them)' },
+  followup: { kind: 'followup', label: 'Set follow-up for the next weekday, 10 AM' },
+  visit: { kind: 'visit', label: 'Open the visit booking form' },
+};
+
+export async function suggestNextSteps(ctx: Ctx, staff: Staff, alertId: number): Promise<{ personId: number; steps: NextStep[] }> {
   await checkLimit(ctx, staff);
   const row = await getAlert(ctx, staff, alertId);
   if (!row) throw new UserError('Alert not found.');
@@ -99,12 +114,20 @@ export async function suggestNextSteps(ctx: Ctx, staff: Staff, alertId: number):
     `Visits kept: ${visits.filter((v) => v.status === 'kept').length}. Missed: ${visits.filter((v) => v.status === 'missed').length}. Next visit: ${next ? ago(ctx, next.startsAt) : 'none booked'}.`,
   ].join('\n');
   const text = await ask(
-    `${HOUSE_RULES}\nGive 2 to 4 practical next steps for the case manager, most important first. Each is one short sentence starting with "- ". No other text.`,
-    facts, 2000);
+    `${HOUSE_RULES}\nGive 2 to 4 practical next steps for the case manager, most important first. Output one per line, exactly like "- the step || action". The action is what a button could do for that step, and must be one of: note (save the step as a note), text:help, text:ride, text:tried_reaching, text:thanks (send that approved reply to the person), followup (move the follow-up time to the next weekday morning), visit (open the form to book a visit), or none. Use none when no button fits, such as making a phone call. No other text.`,
+    facts, 2500);
   await audit(ctx, staff, 'ai.next_steps', person.id, `alert ${alertId}`);
-  const steps = text.split('\n').map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim()).filter(Boolean).slice(0, 4);
+  const steps: NextStep[] = text.split('\n')
+    .map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((l) => {
+      const [step, act] = l.split('||').map((x) => x.trim());
+      return { text: scrub(step ?? '', [person.name], 300), action: ACTIONS[(act ?? 'none').toLowerCase()] ?? null };
+    })
+    .filter((s2) => s2.text);
   if (!steps.length) throw new UserError('The AI did not give any steps. Try again.');
-  return steps;
+  return { personId: person.id, steps };
 }
 
 // ---- 2. A note for closing an alert ---------------------------------------------------------------
@@ -289,7 +312,7 @@ export async function suggestProviders(ctx: Ctx, staff: Staff, personId: number)
 // ---- 8. Which approved reply to use ---------------------------------------------------------------------
 
 /** Replies staff may choose from. Each is existing approved wording; nothing is made up. */
-const REPLIES: TemplateKey[] = ['help', 'ride', 'no', 'good', 'thanks', 'tried_reaching', 'missed_follow_up', 'ask_mode', 'confirmed', 'unclear_again', 'check_in'];
+const REPLIES: TemplateKey[] = [...REPLY_KEYS];
 
 export async function suggestReply(ctx: Ctx, staff: Staff, alertId: number): Promise<{ key: string; label: string; sample: string; reason: string }> {
   await checkLimit(ctx, staff);
@@ -367,4 +390,25 @@ export async function spanishPreview(ctx: Ctx, staff: Staff, key: string, curren
     scrub(current), 2000);
   await audit(ctx, staff, 'ai.spanish', null, key);
   return text.replace(/\s*\r?\n\s*/g, ' ').trim().slice(0, 700);
+}
+
+// ---- 12. A note entry for a person --------------------------------------------------------------------------
+
+/** Turns rough jottings (or, if there are none, the recent activity) into a clean, non-clinical note. Staff read, edit and save it. */
+export async function draftNoteEntry(ctx: Ctx, staff: Staff, personId: number, rough: string): Promise<string> {
+  await checkLimit(ctx, staff);
+  const person = await getPerson(ctx, staff, personId);
+  const record = await personRecord(ctx, staff, personId);
+  if (!person || !record) throw new UserError('Person not found.');
+  const jot = scrub(rough ?? '', [person.name], 800).trim();
+  const recentVisits = record.appointments.slice(-3).map((v) => `${ago(ctx, v.startsAt)}: ${v.status}${v.missedReason ? ` (${v.missedReason})` : ''}`);
+  const facts = jot
+    ? `Staff jottings: ${jot}`
+    : [`Recent visits: ${recentVisits.join('; ') || 'none'}.`, `Open alerts: ${record.alerts.map((a) => a.kind).join(', ') || 'none'}.`,
+      `Unanswered texts in a row: ${person.missedReplies}. Status: ${person.status}.`].join('\n');
+  const text = await ask(
+    `${HOUSE_RULES}\nWrite a case note a case manager can save to a person's record. Two to four plain sentences, dated facts only, nothing clinical, no names or numbers. ${jot ? 'Use only what the jottings say; do not add anything.' : 'Summarize only what the facts say.'} Output the note and nothing else.`,
+    facts, 2000);
+  await audit(ctx, staff, 'ai.note_entry', personId);
+  return scrub(text, [person.name], 900).replace(/^["']|["']$/g, '');
 }

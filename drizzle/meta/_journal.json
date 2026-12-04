@@ -106,6 +106,13 @@
       "when": 1796352219794,
       "tag": "0014_rides",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796354349937,
+      "tag": "0015_person_notes",
+      "breakpoints": true
     }
   ]
 }

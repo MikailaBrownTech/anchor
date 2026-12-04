@@ -20,6 +20,7 @@ export async function POST(req: Request) {
     await db.transaction(async (tx) => {
       const ids = (await tx.select({ id: s.people.id }).from(s.people).where(eq(s.people.phone, digits))).map((p) => p.id);
       if (ids.length) {
+        await tx.delete(s.personNotes).where(inArray(s.personNotes.personId, ids));
         await tx.delete(s.rides).where(inArray(s.rides.personId, ids));
         await tx.delete(s.alerts).where(inArray(s.alerts.personId, ids));
         await tx.delete(s.consents).where(inArray(s.consents.personId, ids));

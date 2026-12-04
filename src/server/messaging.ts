@@ -230,6 +230,7 @@ async function reportWrongNumber(ctx: Ctx, phone: string) {
       if (addedByStaff) {
         await tx.update(s.people).set({ phone: null, chatState: null, chatData: null }).where(eq(s.people.id, person.id));
       } else {
+        await tx.delete(s.personNotes).where(eq(s.personNotes.personId, person.id));
         await tx.delete(s.rides).where(eq(s.rides.personId, person.id));
         await tx.delete(s.alerts).where(eq(s.alerts.personId, person.id));
         await tx.delete(s.consents).where(eq(s.consents.personId, person.id));

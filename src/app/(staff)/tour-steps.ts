@@ -112,7 +112,7 @@ export const TOUR_PAGES: TourPage[] = [
       { title: 'A person\'s record', body: 'Everything about one person in one place.' },
       { target: '.profile', title: 'Who they are', body: 'Contact, case manager, next visit and when they joined. You can print their plan or book a visit from here.' },
       { target: '.banner', title: 'Open alerts', body: 'If they have any, they are listed here. Press one to work on it.' },
-      { target: '.tabs', title: 'Five tabs', body: 'Overview, Visits (book, change or record outcomes), Messages (every text and email), Consent and privacy, and Settings.' },
+      { target: '.tabs', title: 'Six tabs', body: 'Overview, Visits (book, change or record outcomes), Notes (dated, signed entries, with an optional AI draft), Messages (every text and email), Consent and privacy, and Settings.' },
       { target: '.content > .cols', title: 'The overview', body: 'A summary, the facts, their plan and recent activity. If AI help is on, you can ask for a summary or a hand-off note.' },
     ],
   },
