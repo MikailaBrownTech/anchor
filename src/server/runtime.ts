@@ -7,6 +7,18 @@ import type { Ctx } from './ctx';
 /** True when an email service key is set, so emails really go out. */
 export const emailIsLive = () => !!process.env.RESEND_API_KEY;
 
+/**
+ * The public address that links in texts and emails point to: BASE_URL if set, otherwise the address Vercel
+ * gives this site, otherwise localhost (which opens only on the computer running the app).
+ */
+export function baseUrl(): string {
+  const set = process.env.BASE_URL?.trim().replace(/\/+$/, '');
+  if (set) return set;
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
+  if (vercel) return `https://${vercel}`;
+  return 'http://localhost:3000';
+}
+
 /** Production context built from environment settings. */
 export function getCtx(): Ctx {
   const secret = process.env.PLAN_SECRET;
@@ -19,6 +31,6 @@ export function getCtx(): Ctx {
       : mockEmail(), // practice mode: emails are recorded but not sent
     now: () => new Date(),
     secret,
-    baseUrl: process.env.BASE_URL ?? 'http://localhost:3000',
+    baseUrl: baseUrl(),
   };
 }

@@ -13,7 +13,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 export const AUTO = {
-  fromHour: 8, // Cleveland time: nothing is sent before 8 AM
+  fromHour: 8, // with QUIET_HOURS=on, Cleveland time: nothing is sent before 8 AM
   toHour: 19, // or from 7 PM
   quietGapMs: 12 * HOUR, // no reminder soon after another text about a visit
   minNoticeMs: HOUR, // too late to remind about a visit this close
@@ -25,7 +25,12 @@ export const AUTO = {
   followUpWithinMs: 3 * DAY, // and never for an older one
 };
 
-export const inTextingHours = (now: Date) => localHour(now) >= AUTO.fromHour && localHour(now) < AUTO.toHour;
+/**
+ * Automatic texts go out at any hour unless QUIET_HOURS=on is set, which keeps them to 8 AM to 7 PM Cleveland time.
+ * Turn it on before any real use: a text at 3 AM is not a kindness.
+ */
+export const inTextingHours = (now: Date) =>
+  process.env.QUIET_HOURS !== 'on' || (localHour(now) >= AUTO.fromHour && localHour(now) < AUTO.toHour);
 
 /** Visits belonging to people who can be texted a question right now. */
 function visits(ctx: Ctx, ...args: [...where: Parameters<typeof and>] | [status: 'missed', ...where: Parameters<typeof and>]) {

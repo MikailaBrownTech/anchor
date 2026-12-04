@@ -12,7 +12,7 @@ const CHOICES = [3, 24, 48]; // hours
 
 // Demo only: pretend time has passed for ONE person. Their dates all move earlier by the same amount, then the
 // background jobs run once, so reminders, "did you make it", check-ins and follow-ups fire as they would.
-// Texts only go out in the usual hours (8 AM to 7 PM Cleveland), and only for people who can be messaged.
+// Texts go out at any hour unless QUIET_HOURS=on, and only for people who can be messaged.
 export async function POST(req: Request) {
   if (!simEnabled()) return new Response('Not found', { status: 404 });
   const form = await req.formData();

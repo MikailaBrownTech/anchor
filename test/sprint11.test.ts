@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import * as ops from '@/server/staff';
+import { inTextingHours } from '@/server/auto-texts';
+import { clevelandToUtc } from '@/lib/hours';
 import { createTestDb, makeTestCtx, seedOrg, MON_1PM } from './helpers/testdb';
 
 let tdb: Awaited<ReturnType<typeof createTestDb>>;
@@ -47,5 +49,18 @@ describe('follow-up time and mark done', () => {
     const [a] = await x.t.ctx.db.select().from(s.alerts).where(eq(s.alerts.id, x.alert.id));
     expect(a.status).toBe('closed');
     await expect(ops.setAlertDue(x.t.ctx, x.dana, x.alert.id, '2026-11-26T10:00')).rejects.toThrow(/closed/);
+  });
+});
+
+describe('texting hours', () => {
+  const night = clevelandToUtc(2026, 11, 24, 3, 0);
+  it('are enforced when QUIET_HOURS is on', () => {
+    expect(inTextingHours(night)).toBe(false);
+    expect(inTextingHours(clevelandToUtc(2026, 11, 24, 10, 0))).toBe(true);
+  });
+  it('are not enforced by default', () => {
+    const was = process.env.QUIET_HOURS;
+    delete process.env.QUIET_HOURS;
+    try { expect(inTextingHours(night)).toBe(true); } finally { if (was !== undefined) process.env.QUIET_HOURS = was; }
   });
 });

@@ -59,7 +59,7 @@ export default async function Simulator({ searchParams }: { searchParams: Promis
       </form>
       {q.note && <p><b>{q.note}</b></p>}
       <p style={{ color: '#566873', fontSize: '.9rem' }}>
-        Pretends time passed for this person, then runs the background jobs once so reminders, &quot;did you make it&quot;, check-ins and follow-ups can fire. Automatic texts go only 8 AM to 7 PM Cleveland time. It moves this person&apos;s dates, so it cannot be undone.
+        Pretends time passed for this person, then runs the background jobs once so reminders, &quot;did you make it&quot;, check-ins and follow-ups can fire. Texts go out at any hour here. It moves this person&apos;s dates, so it cannot be undone.
       </p>
       <h2>Thread</h2>
       <div style={{ background: '#fff', border: '1px solid #d5dee3', borderRadius: 10, padding: 14 }}>
