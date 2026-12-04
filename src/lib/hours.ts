@@ -22,15 +22,24 @@ function localParts(d: Date) {
   return { y: +get('year'), m: +get('month'), d: +get('day'), dow: DOW[get('weekday')] };
 }
 
-/** Converts a Cleveland wall-clock time to a UTC Date, correct across daylight saving changes. */
-export function clevelandToUtc(y: number, m: number, d: number, hh: number, mm: number): Date {
-  const guess = Date.UTC(y, m - 1, d, hh, mm);
+/** The Cleveland wall-clock reading at this moment, written as if it were UTC. The gap from the moment itself is the zone's offset. */
+function wallAsUtc(ms: number): number {
   const p = new Intl.DateTimeFormat('en-US', {
     timeZone: ZONE, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
-  }).formatToParts(new Date(guess));
+  }).formatToParts(new Date(ms));
   const g = (t: string) => +p.find((x) => x.type === t)!.value;
-  const shown = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'));
-  return new Date(guess - (shown - guess));
+  return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'));
+}
+
+/**
+ * Converts a Cleveland wall-clock time to a UTC Date, correct across daylight saving changes. The offset is worked
+ * out twice: the first guess can land on the other side of a clock change, so it is checked at the moment it found.
+ * A time that does not exist (clocks going forward) moves to just after the gap; one that happens twice picks the first.
+ */
+export function clevelandToUtc(y: number, m: number, d: number, hh: number, mm: number): Date {
+  const guess = Date.UTC(y, m - 1, d, hh, mm);
+  const first = guess - (wallAsUtc(guess) - guess);
+  return new Date(guess - (wallAsUtc(first) - first));
 }
 
 export type Window = { start: Date; end: Date; openNow: boolean };

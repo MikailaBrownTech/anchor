@@ -75,9 +75,9 @@ export function fill(body: string, vars: Record<string, string>): string {
 
 const placeholders = (body: string) => [...new Set(body.match(/\{\w+\}/g) ?? [])];
 // Reply words and numbers that the built-in wording relies on. An edit must keep them.
-const REQUIRED_WORDS = /\b(YES|NO|HELP|STOP|START|RIDE|CALL ME|PHONE|VISIT|911|988|211|1|2)\b/g;
+export const REQUIRED_WORDS = /\b(YES|NO|HELP|STOP|START|RIDE|CALL ME|PHONE|VISIT|911|988|211|1|2)\b/g;
 const REQUIRED_PHRASES: Partial<Record<TemplateKey, string[]>> = { consent: ['optional', 'not a crisis service'] };
-const BANNED =
+export const BANNED =
   /\b(treatment|clinic|program|recovery|rehab|intake|medication|methadone|suboxone|addiction|substance|opioid|drug|alcohol|mental health|counsell?ing|therapy|jail|prison|probation|parole|court|release|inmate|offender)s?\b/i;
 
 /** Everything wrong with a proposed wording. An empty list means it may be saved. */

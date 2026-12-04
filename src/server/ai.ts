@@ -17,15 +17,21 @@ import { audit, canManage, getAlert, getPerson, listAlerts, personRecord, UserEr
 import { weeklySummary } from './summary';
 import { checkWording, fill, isKey, LIBRARY, MAX_LENGTH, type TemplateKey } from './templates';
 
-export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY;
+export const aiEnabled = () => !!process.env.ANTHROPIC_API_KEY || !!stand;
 const MODEL = process.env.AI_MODEL || 'claude-opus-5-5';
 const PER_HOUR = 60; // calls per staff member per hour
 const DAY = 86_400_000;
 
 let client: Anthropic | null = null;
 
+/** For tests only: answers every question with this function instead of calling the AI. Pass null to go back. */
+type AskFn = (system: string, user: string) => Promise<string> | string;
+let stand: AskFn | null = null;
+export const setAiForTests = (fn: AskFn | null) => { stand = fn; };
+
 /** One question, one answer. Throws a plain-language error if the AI cannot help. */
 async function ask(system: string, user: string, maxTokens = 4000): Promise<string> {
+  if (stand) return await stand(system, user);
   if (!aiEnabled()) throw new UserError('AI help is not turned on. Ask your program manager to add the Anthropic key.');
   client ??= new Anthropic({ timeout: 25_000, maxRetries: 1 });
   try {
@@ -82,6 +88,35 @@ const HOUSE_RULES = `You help case managers at a program that helps people leavi
 Rules: use plain words. Never guess facts that are not given. Give no medical, legal or clinical advice and never diagnose.
 You are given no names or phone numbers; do not invent any. If something suggests the person may be in danger, the first step is to follow the program's crisis steps (988 or 911).`;
 
+/** Reads lines like "A3: reason" (or "P2: reason"). Lines that are unreadable, out of range or repeated are dropped. */
+export function parseIndexed(text: string, letter: string, count: number): { index: number; reason: string }[] {
+  const seen = new Set<number>();
+  const out: { index: number; reason: string }[] = [];
+  const pattern = new RegExp('^' + letter + '(\\d+):\\s*(.+)$', 'i');
+  for (const line of text.split('\n')) {
+    const m = pattern.exec(line.trim());
+    if (!m) continue;
+    const n = Number(m[1]);
+    if (!Number.isInteger(n) || n < 1 || n > count || seen.has(n)) continue;
+    seen.add(n);
+    out.push({ index: n - 1, reason: scrub(m[2], [], 160) });
+  }
+  return out;
+}
+
+/** Reads "- the step || action" lines. An action that is not on the list becomes no action at all. */
+export function parseNextSteps(text: string, personName: string): NextStep[] {
+  return text.split('\n')
+    .map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 4)
+    .map((l) => {
+      const [step, act] = l.split('||').map((x) => x.trim());
+      return { text: scrub(step ?? '', [personName], 300), action: ACTIONS[(act ?? 'none').toLowerCase()] ?? null };
+    })
+    .filter((s2) => s2.text);
+}
+
 // ---- 1. Next steps on an alert --------------------------------------------------------------------
 
 /** What pressing "do it" on a step does. Only these, so the AI can suggest but never do anything else. */
@@ -117,15 +152,7 @@ export async function suggestNextSteps(ctx: Ctx, staff: Staff, alertId: number):
     `${HOUSE_RULES}\nGive 2 to 4 practical next steps for the case manager, most important first. Output one per line, exactly like "- the step || action". The action is what a button could do for that step, and must be one of: note (save the step as a note), text:help, text:ride, text:tried_reaching, text:thanks (send that approved reply to the person), followup (move the follow-up time to the next weekday morning), visit (open the form to book a visit), or none. Use none when no button fits, such as making a phone call. No other text.`,
     facts, 2500);
   await audit(ctx, staff, 'ai.next_steps', person.id, `alert ${alertId}`);
-  const steps: NextStep[] = text.split('\n')
-    .map((l) => l.replace(/^[-*•\d.)\s]+/, '').trim())
-    .filter(Boolean)
-    .slice(0, 4)
-    .map((l) => {
-      const [step, act] = l.split('||').map((x) => x.trim());
-      return { text: scrub(step ?? '', [person.name], 300), action: ACTIONS[(act ?? 'none').toLowerCase()] ?? null };
-    })
-    .filter((s2) => s2.text);
+  const steps = parseNextSteps(text, person.name);
   if (!steps.length) throw new UserError('The AI did not give any steps. Try again.');
   return { personId: person.id, steps };
 }
@@ -232,15 +259,10 @@ export async function triageAlerts(ctx: Ctx, staff: Staff): Promise<Ranked[]> {
   const text = await ask(
     `${HOUSE_RULES}\nRank these open alerts by who most needs a case manager's attention first. A high-priority help request, an escalation, an alert past due, a visit very soon with a problem, or a person with several misses should come first. Output up to 10 lines, most urgent first, each exactly like "A3: reason" with a reason of 12 words or fewer. No other text.`,
     lines.join('\n'), 3000);
-  const seen = new Set<number>();
-  const out: Ranked[] = [];
-  for (const line of text.split('\n')) {
-    const m = /^A(\d+):\s*(.+)$/.exec(line.trim());
-    const a = m ? alerts[Number(m[1]) - 1] : undefined;
-    if (!m || !a || seen.has(a.alert.id)) continue;
-    seen.add(a.alert.id);
-    out.push({ alertId: a.alert.id, personName: a.personName, kind: a.alert.kind, reason: scrub(m[2], [], 160) });
-  }
+  const out: Ranked[] = parseIndexed(text, 'A', alerts.length).slice(0, 10).map((r) => {
+    const a = alerts[r.index];
+    return { alertId: a.alert.id, personName: a.personName, kind: a.alert.kind, reason: r.reason };
+  });
   if (!out.length) throw new UserError('The AI did not give a ranking. Try again.');
   await audit(ctx, staff, 'ai.triage', null, `${alerts.length} alerts`);
   return out;
@@ -295,15 +317,7 @@ export async function suggestProviders(ctx: Ctx, staff: Staff, personId: number)
   const text = await ask(
     `${HOUSE_RULES}\nFrom ONLY the providers listed, suggest up to 3 that may suit this person, best first. Use only what is given: the type of visit, the address area, and the person's history. Say so if it is a guess. Output lines exactly like "P2: reason" (12 words or fewer). No other text.`,
     `Providers:\n${lines.join('\n')}\n\n${facts}`, 2500);
-  const seen = new Set<number>();
-  const out: { providerId: number; name: string; reason: string }[] = [];
-  for (const line of text.split('\n')) {
-    const m = /^P(\d+):\s*(.+)$/.exec(line.trim());
-    const pr = m ? providers[Number(m[1]) - 1] : undefined;
-    if (!m || !pr || seen.has(pr.id)) continue;
-    seen.add(pr.id);
-    out.push({ providerId: pr.id, name: pr.name, reason: scrub(m[2], [], 160) });
-  }
+  const out = parseIndexed(text, 'P', providers.length).map((r) => ({ providerId: providers[r.index].id, name: providers[r.index].name, reason: r.reason }));
   if (!out.length) throw new UserError('The AI did not suggest a provider. Try again.');
   await audit(ctx, staff, 'ai.providers', personId);
   return out.slice(0, 3);
@@ -361,7 +375,8 @@ export async function weeklyBrief(ctx: Ctx, staff: Staff): Promise<string> {
   const w = await weeklySummary(ctx, staff); // managers only
   const text = await ask(
     `${HOUSE_RULES}\nWrite a brief for a program manager about the last 7 days, in 4 to 6 short sentences. Say what changed or stands out, then one line starting "Look at:" with the one or two things most worth attention. Only use the numbers given; do not guess causes.`,
-    JSON.stringify(w), 3000);
+    // Staff are numbered, not named, like everyone else in what is sent.
+    JSON.stringify({ ...w, load: w.load.map((m, i) => ({ who: `Case manager ${i + 1}`, open: m.open })) }), 3000);
   await audit(ctx, staff, 'ai.weekly_brief');
   return scrub(text, [], 1500);
 }

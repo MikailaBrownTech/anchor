@@ -135,6 +135,16 @@ A message that says only "wrong number" or "wrong person" stops all texts. A rec
 ## Database security
 Row-level security is on for every table with no policies, so Supabase's public REST API cannot read or write any data. Only this app's server, connecting directly, can. Do not query tables from the browser with `supabase-js` without writing policies first.
 
+## Tests
+`npm test` runs about 19,800 tests in 24 files, in under five minutes. About 300 are written by hand and walk through the app's behavior against a real throwaway database. The rest are generated from tables, in `test/matrix`:
+- **time** (12,500): whether staff are open at every quarter hour of three weeks, including both clock changes, and that a Cleveland clock time becomes the right moment for every hour of every day of 2026;
+- **rules** (3,500): phone formats, alert urgency, removing names, numbers, emails and links before text goes to the AI, how the AI's answers are read, date ranges, spreadsheet formula safety, who may do what, and time limits;
+- **messages** (2,000): every built-in text and email, and thousands of broken edits that the wording checks must refuse;
+- **links** (1,200): signed links work for the right person, expire on day 14, and reject anything changed;
+- **texting** (210): each kind of person sending each kind of message, including hostile input;
+- **AI privacy** (36): a stand-in AI records everything it is sent, and nothing private may be in it.
+Generated cases use a fixed random seed, so a failure is the same every time and names the exact case.
+
 ## Windows note
 Run `npm test` from a terminal whose path uses an uppercase drive letter (`D:\...`). With a lowercase `d:\...` path, Vitest loads itself twice and every test fails with "failed to find the current suite".
 

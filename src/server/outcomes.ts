@@ -61,7 +61,7 @@ export async function weeklyTrend(ctx: Ctx, staff: Staff) {
   });
 }
 
-const cell = (v: string | number) => {
+export const cell = (v: string | number) => {
   const t = String(v);
   // A cell starting with = + - @ can run as a formula in a spreadsheet, so it is made plain text.
   const safe = /^[=+\-@]/.test(t) ? `'${t}` : t;
