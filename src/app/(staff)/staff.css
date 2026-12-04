@@ -353,11 +353,45 @@
 .app .links li:last-child { border-bottom: 0; }
 .app .links a { display: inline-flex; align-items: center; gap: 6px; width: fit-content; font-weight: 600; }
 
-/* ---- Demo click-through ---- */
-.app .tour-chapter { color: var(--teal-dark); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin: 0 0 2px; }
-.app .tour-progress { height: 4px; background: var(--line); border-radius: 999px; overflow: hidden; margin: 6px 0 8px; }
-.app .tour-progress span { display: block; height: 100%; background: var(--teal); transition: width 0.25s; }
 
 /* ---- Closed case ---- */
 .app .closed-case p { margin: 0 0 6px; }
 .app .closed-case .close-note { white-space: pre-wrap; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+
+/* ---- Demo: a presenter bar, not a tour ---- */
+html:has(body.demo-on) { scroll-padding-bottom: 190px; }
+body.demo-on .app .content { padding-bottom: 200px; }
+.app .demo-ring { position: fixed; z-index: 900; pointer-events: none; border-radius: 14px; border: 2px solid #2bb3bf;
+  box-shadow: 0 0 0 6px rgb(43 179 191 / 18%); animation: demo-pulse 2.2s ease-in-out infinite; transition: top 0.3s, left 0.3s, width 0.3s, height 0.3s; }
+@keyframes demo-pulse { 50% { box-shadow: 0 0 0 12px rgb(43 179 191 / 6%); } }
+.app .demo-bar { position: fixed; z-index: 1001; left: calc(248px + 24px); right: 24px; bottom: 18px; max-width: 1040px; margin: 0 auto;
+  background: linear-gradient(180deg, #102a45, var(--navy)); color: #fff; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 18px 50px rgb(12 30 51 / 40%), 0 0 0 1px rgb(255 255 255 / 6%) inset; }
+.app .demo-track { display: flex; gap: 3px; padding: 0 2px; height: 4px; background: rgb(255 255 255 / 6%); }
+.app .demo-track span { flex: 1; background: rgb(255 255 255 / 14%); position: relative; overflow: hidden; }
+.app .demo-track span.done { background: #2bb3bf; }
+.app .demo-track span i { position: absolute; inset: 0; background: #6fd8df; transform-origin: left; animation: demo-fill linear forwards; }
+@keyframes demo-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.app .demo-main { display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; padding: 12px 18px 14px 22px; align-items: center; }
+.app .demo-chapters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: #6f8aa6; }
+.app .demo-chapters .past { color: #9fb6cc; }
+.app .demo-chapters .on { color: #6fd8df; }
+.app .demo-caption { min-width: 0; }
+.app .demo-caption h2 { color: #fff; font-size: 1.08rem; margin: 0 0 2px; }
+.app .demo-caption p { color: #c4d3e3; margin: 0; font-size: 0.92rem; line-height: 1.45; }
+.app .demo-controls { display: flex; align-items: center; gap: 6px; }
+.app.app .demo-btn { min-height: 0; width: 40px; height: 40px; padding: 0; border-radius: 999px; background: rgb(255 255 255 / 10%); border: 0; color: #fff; box-shadow: none; }
+.app.app .demo-btn:hover { background: rgb(255 255 255 / 18%); }
+.app.app .demo-btn.play { width: 48px; height: 48px; background: #2bb3bf; color: #06202a; }
+.app.app .demo-btn.play:hover { background: #6fd8df; }
+.app.app .demo-btn.exit { width: 34px; height: 34px; margin-left: 6px; background: transparent; color: #9fb6cc; }
+.app.app .demo-btn.exit:hover { color: #fff; background: rgb(255 255 255 / 10%); }
+.app.app .demo-btn:focus-visible { outline-color: #f0a500; }
+.app .demo-count { font-variant-numeric: tabular-nums; color: #9fb6cc; font-size: 0.82rem; min-width: 46px; text-align: center; }
+@media (max-width: 860px) {
+  .app .demo-bar { left: 10px; right: 10px; bottom: 10px; }
+  .app .demo-main { grid-template-columns: 1fr; }
+  .app .demo-controls { justify-content: space-between; }
+}
+@media (prefers-reduced-motion: reduce) { .app .demo-ring { animation: none; transition: none; } }
+@media print { .app .demo-bar, .app .demo-ring { display: none; } }

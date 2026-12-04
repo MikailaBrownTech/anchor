@@ -12,7 +12,7 @@ export type DemoStep = Step & {
 const PERSON = '.content a.btn[href^="/people/"]';
 
 export const DEMO: DemoStep[] = [
-  { chapter: 'Welcome', go: { path: '/caseload' }, title: 'Anchor in a few minutes', body: 'This walks one person through Anchor, from before release to their first visit, then shows what a program sees. Use Next and Back. Press Escape to stop at any time. Nothing you see here is changed.' },
+  { chapter: 'Welcome', go: { path: '/caseload' }, title: 'Anchor in a few minutes', body: 'One person’s path through Anchor, from before release to their first visit, then what a program sees. It plays by itself: pause with Space, step with the arrow keys, and press Escape to end. Nothing here is changed.' },
 
   { chapter: '1. Before release', go: { path: '/people/new' }, target: '.content form', title: 'Add someone before they are out', body: 'A case manager adds a person with a phone number and a release date, even weeks ahead. Anchor holds every text until that day, so nobody is messaged while still inside.' },
   { chapter: '1. Before release', go: { path: '/release' }, target: '.tiles', title: 'The release pipeline', body: 'Who is due out this week, who has a first visit booked, and who has none. The first week after release decides a lot, so the gaps are shown in amber and red.' },
