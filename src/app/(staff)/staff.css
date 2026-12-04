@@ -322,14 +322,14 @@
 .app .todo li > .tag { order: 3; }
 
 /* ---- Phone menu ---- */
-.app .menubtn { display: none; }
+.app.app .menubtn { display: none; } /* .app.app: the general button rule above would otherwise show it on desktop */
 @media (max-width: 1060px) {
   .app .cols.main-rail { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
   .app .side { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; position: sticky; top: 0; z-index: 20; }
   .app .side .brand { margin: 0 4px; }
-  .app .menubtn { display: inline-flex; min-height: 38px; padding: 4px 12px; background: rgb(255 255 255 / 12%); border-color: transparent; }
+  .app.app .menubtn { display: inline-flex; min-height: 38px; padding: 4px 12px; background: rgb(255 255 255 / 12%); border-color: transparent; box-shadow: none; }
   .app.app .menubtn:hover { background: rgb(255 255 255 / 20%); border-color: transparent; }
   .app .sidenav { display: none; flex-basis: 100%; flex-direction: column; overflow: visible; max-height: calc(100vh - 70px); overflow-y: auto; padding-bottom: 8px; }
   .app .sidenav.open { display: flex; }
