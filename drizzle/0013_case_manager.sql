@@ -1,0 +1,2 @@
+ALTER TABLE "people" ADD COLUMN "case_manager_id" integer;--> statement-breakpoint
+ALTER TABLE "people" ADD CONSTRAINT "people_case_manager_id_staff_id_fk" FOREIGN KEY ("case_manager_id") REFERENCES "public"."staff"("id") ON DELETE no action ON UPDATE no action;

@@ -227,6 +227,7 @@ async function main() {
   });
 
   let added = 0;
+  let n = 0;
   for (const p of people) {
     const phone = p.phone ?? null;
     const email = p.email ?? null;
@@ -242,7 +243,7 @@ async function main() {
     const [row] = await db.insert(s.people).values({
       orgId: org.id, name: p.name, phone, email, status: p.status ?? 'active', createdAt: created,
       activatedAt: (p.status ?? 'active') === 'pending' ? null : created, releasedOn,
-      callsOnly: p.callsOnly ?? false, ...p.extra,
+      callsOnly: p.callsOnly ?? false, caseManagerId: (p.status ?? 'active') === 'pending' ? null : [dana.id, marcus.id][n++ % 2], ...p.extra,
     }).returning();
     await db.insert(s.consents).values({ personId: row.id, kind: 'grant', wordingVersion: 'v1-draft-needs-legal-review', recordedBy: 'seed-demo', at: created });
 

@@ -4,7 +4,7 @@ import { fmtPhone } from '@/lib/phone';
 import { fmtWhen } from '@/lib/time';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
-import { audit, caseload } from '@/server/staff';
+import { audit, caseload, staffNames } from '@/server/staff';
 import { awaitingEnrollment, stageText } from '@/server/waiting';
 import { FilterList } from '../filter-list';
 import { Avatar, PageHead, StatusTag } from '../ui';
@@ -14,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   const staff = await requireStaff();
   const ctx = getCtx();
-  const [rows, waiting] = await Promise.all([caseload(ctx, staff), awaitingEnrollment(ctx, staff)]);
+  const [rows, waiting, names] = await Promise.all([caseload(ctx, staff), awaitingEnrollment(ctx, staff), staffNames(ctx, staff)]);
   const waitingBy = new Map(waiting.map((w) => [w.person.id, w]));
   const show = (await searchParams).show === 'waiting' ? 'waiting' : 'all';
   await audit(ctx, staff, 'view.people');
@@ -28,16 +28,16 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
         <FilterList
           key={show}
           initial={show}
-          label="Search by name, phone or email"
+          label="Search by name, phone, email or case manager"
           empty="No one yet."
           filters={[
             { id: 'waiting', label: 'Waiting to enroll' }, { id: 'action', label: 'Needs action' }, { id: 'active', label: 'Active' }, { id: 'pending', label: 'Pending' },
             { id: 'paused', label: 'Paused' }, { id: 'unreachable', label: 'Unreachable' },
           ]}
-          columns={['Person', 'Contact', 'Next visit', 'Status']}
+          columns={['Person', 'Case manager', 'Contact', 'Next visit', 'Status']}
           items={rows.map(({ person, openAlerts, nextAt }) => ({
             id: person.id,
-            search: `${person.name} ${person.phone ?? ''} ${person.email ?? ''}`,
+            search: `${person.name} ${person.phone ?? ''} ${person.email ?? ''} ${person.caseManagerId ? names.get(person.caseManagerId) ?? '' : ''}`,
             tags: [person.status, ...(openAlerts ? ['action'] : []), ...(waitingBy.has(person.id) ? ['waiting'] : [])],
             node: (
               <tr>
@@ -47,6 +47,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                     <Link href={`/people/${person.id}`}>{person.name}</Link>
                   </span>
                 </td>
+                <td>{person.caseManagerId ? names.get(person.caseManagerId) ?? '' : <span className="muted">Not assigned</span>}</td>
                 <td>{person.phone ? fmtPhone(person.phone) : person.email ?? <span className="muted">No phone or email</span>}</td>
                 <td>{nextAt ? fmtWhen(nextAt) : <span className="muted">none</span>}</td>
                 <td>

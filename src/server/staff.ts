@@ -187,6 +187,26 @@ export async function assignableStaff(ctx: Ctx, staff: Staff) {
     .where(and(eq(s.staff.orgId, staff.orgId), isNotNull(s.staff.authUserId))).orderBy(asc(s.staff.name));
 }
 
+/** Names of everyone on staff, by id, for showing who a person or an alert belongs to. */
+export async function staffNames(ctx: Ctx, staff: Staff): Promise<Map<number, string>> {
+  const rows = await ctx.db.select({ id: s.staff.id, name: s.staff.name }).from(s.staff).where(eq(s.staff.orgId, staff.orgId));
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+/** A program manager chooses which case manager is responsible for a person. Open alerts that were with the old one move too. */
+export async function assignCaseManager(ctx: Ctx, staff: Staff, personId: number, caseManagerId: number | null) {
+  if (!canManage(staff)) throw new UserError('Only a program manager can change who a person is assigned to.');
+  const person = await getPerson(ctx, staff, personId);
+  if (!person) throw new UserError('Person not found.');
+  if (caseManagerId !== null && !(await staffNames(ctx, staff)).has(caseManagerId)) throw new UserError('Pick someone from the list.');
+  await ctx.db.update(s.people).set({ caseManagerId }).where(eq(s.people.id, personId));
+  if (caseManagerId !== null && person.caseManagerId) {
+    await ctx.db.update(s.alerts).set({ ownerId: caseManagerId })
+      .where(and(eq(s.alerts.personId, personId), eq(s.alerts.ownerId, person.caseManagerId), eq(s.alerts.status, 'open')));
+  }
+  await audit(ctx, staff, 'person.assign', personId, `to ${caseManagerId ?? 'nobody'}`);
+}
+
 /** A program manager moves an alert to someone else, or to nobody. */
 export async function assignAlert(ctx: Ctx, staff: Staff, id: number, ownerId: number | null) {
   if (!canManage(staff)) throw new UserError('Only a program manager can reassign alerts.');

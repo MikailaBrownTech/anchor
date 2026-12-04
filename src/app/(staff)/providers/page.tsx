@@ -3,7 +3,7 @@ import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { audit, canManage } from '@/server/staff';
 import { listProviders } from '@/server/providers';
-import { addProvider, deleteProvider } from '../actions';
+import { addProvider, deleteProvider, editProvider } from '../actions';
 import { Message, PageHead, Panel, type Flash } from '../ui';
 
 export const dynamic = 'force-dynamic';
@@ -23,17 +23,30 @@ export default async function ProvidersPage({ searchParams }: { searchParams: Pr
           {providers.length === 0 && <p className="muted">None yet. Add the first one, or tick &quot;Save this provider&quot; the next time you book a visit.</p>}
           <ul className="todo">
             {providers.map((p) => (
-              <li key={p.id}>
-                <div className="grow">
-                  <b>{p.name}</b>
-                  <div className="muted">{p.type} · {p.place}{p.phone ? ` · ${p.phone}` : ''}</div>
+              <li key={p.id} style={{ display: 'block' }}>
+                <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+                  <div className="grow">
+                    <b>{p.name}</b>
+                    <div className="muted">{p.type} · {p.place}{p.phone ? ` · ${p.phone}` : ''}</div>
+                  </div>
+                  {canManage(staff) && (
+                    <form action={deleteProvider}>
+                      <input type="hidden" name="providerId" value={p.id} />
+                      <button className="danger small">Remove</button>
+                    </form>
+                  )}
                 </div>
-                {canManage(staff) && (
-                  <form action={deleteProvider}>
+                <details>
+                  <summary>Edit</summary>
+                  <form action={editProvider}>
                     <input type="hidden" name="providerId" value={p.id} />
-                    <button className="danger small">Remove</button>
+                    <label>Name<input name="name" defaultValue={p.name} required maxLength={120} /></label>
+                    <label>Usual visit type<input name="type" defaultValue={p.type} maxLength={80} /></label>
+                    <label>Address<input name="place" defaultValue={p.place} required maxLength={200} /></label>
+                    <label>Phone<input name="phone" defaultValue={p.phone ?? ''} maxLength={30} /></label>
+                    <p><button>Save changes</button></p>
                   </form>
-                )}
+                </details>
               </li>
             ))}
           </ul>

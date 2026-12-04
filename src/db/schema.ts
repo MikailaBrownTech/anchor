@@ -66,6 +66,8 @@ export const people = pgTable(
     chatData: jsonb('chat_data').$type<{ mode?: 'phone' | 'visit'; slots?: string[]; visitId?: number }>(),
     createdAt: at('created_at'),
     activatedAt: timestamp('activated_at', { withTimezone: true }),
+    // The case manager responsible for this person. Set automatically (whoever has the fewest people) and changeable by a program manager.
+    caseManagerId: integer('case_manager_id').references(() => staff.id),
   },
   (t) => [index('people_org_idx').on(t.orgId), uniqueIndex('people_org_phone_idx').on(t.orgId, t.phone), uniqueIndex('people_org_email_idx').on(t.orgId, t.email)],
 );

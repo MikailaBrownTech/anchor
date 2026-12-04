@@ -8,12 +8,12 @@ import { fmtDate, fmtWhen } from '@/lib/time';
 import { makePlanToken } from '@/server/plan-token';
 import { emailIsLive, getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
-import { canManage, FAILURE_REASONS, personRecord, toLocalInput } from '@/server/staff';
+import { assignableStaff, canManage, FAILURE_REASONS, personRecord, staffNames, toLocalInput } from '@/server/staff';
 import { aiEnabled } from '@/server/ai';
 import { listProviders } from '@/server/providers';
 import { PersonSummary } from '../../ai-helpers';
 import { VisitForm } from '../../visit-form';
-import { addVisit, changePerson, changeVisit, removeData, requestDeletion } from '../../actions';
+import { addVisit, changePerson, setCaseManager, changeVisit, removeData, requestDeletion } from '../../actions';
 import { ALERT_LABEL, AlertIcon, Avatar, cap, Message, Panel, StatusTag, type Flash } from '../../ui';
 
 export const dynamic = 'force-dynamic';
@@ -36,6 +36,9 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
   if (!record) notFound();
   const { person, appointments, messages, alerts, consents } = record;
   const providers = await listProviders(ctx, staff);
+  const names = await staffNames(ctx, staff);
+  const assignable = canManage(staff) ? await assignableStaff(ctx, staff) : [];
+  const caseManager = person.caseManagerId ? names.get(person.caseManagerId) ?? null : null;
   const done = appointments.filter((a) => a.status !== 'cancelled' && a.kind === 'treatment').sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime())[0];
   const lastVisit = done ? { provider: done.provider, type: done.type, place: done.place, phone: done.providerPhone, time: toLocalInput(done.startsAt).slice(11, 16) } : null;
   const q = await searchParams;
@@ -118,6 +121,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
             <Panel icon={UserRound} title="At a glance">
               <dl className="facts">
                 <div><dt>Status</dt><dd><StatusTag status={person.status} /></dd></div>
+                <div><dt>Case manager</dt><dd>{caseManager ?? <span className="muted">Not assigned</span>}</dd></div>
                 <div><dt>Joined</dt><dd>{person.activatedAt ? fmtDate(person.activatedAt) : 'Not yet'}</dd></div>
                 <div><dt>Release date</dt><dd>{person.releasedOn ? fmtDate(person.releasedOn) : 'Not recorded'}</dd></div>
                 <div><dt>Phone</dt><dd>{phone ?? 'No phone'}</dd></div>
@@ -317,6 +321,21 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
 
       {tab === 'settings' && !stopped && (
         <div className="cols two">
+          <Panel icon={UserRound} title="Case manager">
+            {canManage(staff) ? (
+              <form action={setCaseManager}>
+                {hidden}
+                <label>Responsible for this person
+                  <select name="caseManagerId" defaultValue={person.caseManagerId ?? ''} key={person.caseManagerId ?? 0}>
+                    <option value="">Nobody</option>
+                    {[...new Map([...assignable.map((m) => [m.id, m.name] as const), ...(person.caseManagerId && caseManager ? [[person.caseManagerId, caseManager] as const] : [])]).entries()].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </label>
+                <p className="muted">New alerts for this person go to them. Their open, unstarted alerts move too.</p>
+                <p><button className="alt">Save</button></p>
+              </form>
+            ) : <p>{caseManager ?? 'Not assigned yet.'}</p>}
+          </Panel>
           <Panel icon={UserRound} title="Details">
             <form action={changePerson}>
               {hidden}<input type="hidden" name="type" value="details" />

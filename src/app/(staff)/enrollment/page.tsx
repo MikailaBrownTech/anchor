@@ -4,7 +4,7 @@ import { fmtPhone } from '@/lib/phone';
 import { fmtWhen } from '@/lib/time';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
-import { audit } from '@/server/staff';
+import { audit, staffNames } from '@/server/staff';
 import { awaitingEnrollment, stageText } from '@/server/waiting';
 import { FilterList } from '../filter-list';
 import { Avatar, PageHead, Panel } from '../ui';
@@ -15,7 +15,7 @@ export const maxDuration = 30;
 export default async function EnrollmentPage() {
   const staff = await requireStaff();
   const ctx = getCtx();
-  const waiting = await awaitingEnrollment(ctx, staff);
+  const [waiting, names] = await Promise.all([awaitingEnrollment(ctx, staff), staffNames(ctx, staff)]);
   await audit(ctx, staff, 'view.enrollment');
   const count = (stage: string) => waiting.filter((w) => w.stage === stage).length;
   return (
@@ -36,7 +36,7 @@ export default async function EnrollmentPage() {
           label="Search by name, phone or email"
           empty="No one is waiting."
           filters={[{ id: 'booked', label: 'Booked' }, { id: 'choosing', label: 'Choosing a time' }, { id: 'not started', label: 'No time chosen' }, { id: 'has not said YES', label: 'Has not said YES' }]}
-          columns={['Person', 'Contact', 'Asked for', 'When', 'Status', '']}
+          columns={['Person', 'Case manager', 'Contact', 'Asked for', 'When', 'Status', '']}
           items={waiting.map((w) => ({
             id: w.person.id,
             search: `${w.person.name} ${w.person.phone ?? ''} ${w.person.email ?? ''}`,
@@ -49,6 +49,7 @@ export default async function EnrollmentPage() {
                     <Link href={`/people/${w.person.id}`}>{w.person.name}</Link>
                   </span>
                 </td>
+                <td>{w.person.caseManagerId ? names.get(w.person.caseManagerId) ?? '' : <span className="muted">Not assigned</span>}</td>
                 <td>{w.person.phone ? fmtPhone(w.person.phone) : w.person.email ?? <span className="muted">None</span>}</td>
                 <td>{w.wants === 'phone' ? 'Phone call' : w.wants === 'visit' ? 'Visit' : <span className="muted">Not chosen</span>}</td>
                 <td>{w.contactAt ? fmtWhen(w.contactAt) : <span className="muted">none</span>}</td>

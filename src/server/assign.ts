@@ -1,6 +1,6 @@
 // Gives each new alert to a case manager, so none sit with nobody responsible. Assigning is not the same
 // as acting: the alert stays "open" until a person says they are on it, and still escalates if nobody does.
-import { and, eq, isNotNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import type { Ctx } from './ctx';
 
@@ -16,6 +16,9 @@ export async function pickAssignee(ctx: Ctx, orgId: number, personId: number, ki
   const team = await ctx.db.select({ id: s.staff.id }).from(s.staff)
     .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, 'case_manager'), isNotNull(s.staff.authUserId)));
   if (!team.length) return null;
+  // The person's own case manager takes their alerts, if that person can still sign in.
+  const [person] = await ctx.db.select({ cm: s.people.caseManagerId }).from(s.people).where(eq(s.people.id, personId));
+  if (person?.cm && team.some((m) => m.id === person.cm)) return person.cm;
   const open = await ctx.db.select({ ownerId: s.alerts.ownerId, personId: s.alerts.personId }).from(s.alerts)
     .where(and(eq(s.alerts.orgId, orgId), ne(s.alerts.status, 'closed')));
   const ids = new Set(team.map((m) => m.id));
@@ -23,4 +26,23 @@ export async function pickAssignee(ctx: Ctx, orgId: number, personId: number, ki
   if (already) return already.ownerId;
   const load = (id: number) => open.filter((a) => a.ownerId === id).length;
   return [...ids].sort((a, b) => load(a) - load(b) || a - b)[0];
+}
+
+/** The signed-in case manager with the fewest people, or null if nobody can sign in yet. */
+export async function pickCaseManager(ctx: Ctx, orgId: number): Promise<number | null> {
+  const team = await ctx.db.select({ id: s.staff.id }).from(s.staff)
+    .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, 'case_manager'), isNotNull(s.staff.authUserId)));
+  if (!team.length) return null;
+  const people = await ctx.db.select({ cm: s.people.caseManagerId }).from(s.people)
+    .where(and(eq(s.people.orgId, orgId), notInArray(s.people.status, ['stopped']), isNotNull(s.people.caseManagerId)));
+  const load = (id: number) => people.filter((p) => p.cm === id).length;
+  return team.map((m) => m.id).sort((a, b) => load(a) - load(b) || a - b)[0];
+}
+
+/** Gives a person a case manager if they have none. Does nothing if nobody can be picked yet. */
+export async function ensureCaseManager(ctx: Ctx, person: { id: number; orgId: number; caseManagerId: number | null }) {
+  if (person.caseManagerId) return person.caseManagerId;
+  const cm = await pickCaseManager(ctx, person.orgId);
+  if (cm) await ctx.db.update(s.people).set({ caseManagerId: cm }).where(and(eq(s.people.id, person.id), isNull(s.people.caseManagerId)));
+  return cm;
 }

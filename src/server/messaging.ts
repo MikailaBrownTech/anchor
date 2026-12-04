@@ -4,7 +4,7 @@ import * as s from '@/db/schema';
 import { normPhone } from '@/lib/phone';
 import { fmtTime, fmtWhen } from '@/lib/time';
 import { nextWindow } from '@/lib/hours';
-import { pickAssignee } from './assign';
+import { ensureCaseManager, pickAssignee } from './assign';
 import { bookSlot, openSlots, type Mode } from './booking';
 import { sendEmail } from './email';
 import { isSuppressed, suppress, unsuppress } from './suppression';
@@ -352,6 +352,7 @@ export async function activate(ctx: Ctx, person: Person, by: string): Promise<Pe
     .set({ status: 'active', activatedAt: person.activatedAt ?? ctx.now(), missedReplies: 0 })
     .where(eq(s.people.id, person.id)).returning();
   await recordConsent(ctx, person, 'grant', by);
+  await ensureCaseManager(ctx, row); // the person gets a case manager as soon as they join
   return row;
 }
 

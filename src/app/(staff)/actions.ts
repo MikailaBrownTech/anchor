@@ -10,7 +10,7 @@ import type { Ctx } from '@/server/ctx';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
-import { removeProvider, saveProvider } from '@/server/providers';
+import { removeProvider, saveProvider, updateProvider } from '@/server/providers';
 import { quickAction } from '@/server/quick-actions';
 import { setEmailAlerts } from '@/server/staff-email';
 import { recordDeletionRequest, removePersonData } from '@/server/retention';
@@ -138,9 +138,21 @@ export async function addVisit(f: FormData) {
   });
 }
 
+export async function setCaseManager(f: FormData) {
+  const personId = id(f, 'personId');
+  const to = str(f, 'caseManagerId') ? id(f, 'caseManagerId') : null;
+  await act(personPage(f, personId), 'Case manager saved.', (ctx, staff) => staffOps.assignCaseManager(ctx, staff, personId, to));
+}
+
 export async function addProvider(f: FormData) {
   await act('/providers', 'Provider saved.', (ctx, staff) =>
     saveProvider(ctx, staff, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') }));
+}
+
+export async function editProvider(f: FormData) {
+  const providerId = id(f, 'providerId');
+  await act('/providers', 'Provider updated.', (ctx, staff) =>
+    updateProvider(ctx, staff, providerId, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') }));
 }
 
 export async function deleteProvider(f: FormData) {

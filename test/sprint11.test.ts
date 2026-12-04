@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import * as ops from '@/server/staff';
-import { listProviders, removeProvider, saveProvider } from '@/server/providers';
+import { ensureCaseManager, pickAssignee } from '@/server/assign';
+import { listProviders, removeProvider, saveProvider, updateProvider } from '@/server/providers';
 import { draftCloseNote, scrub, suggestNextSteps, suggestWording } from '@/server/ai';
 import { weekOfVisits } from '@/server/calendar';
 import { awaitingEnrollment } from '@/server/waiting';
@@ -156,5 +157,46 @@ describe('AI help (no network)', () => {
   it('a close note needs something ticked, and only known choices count', async () => {
     const x = await setup();
     await expect(draftCloseNote(x.t.ctx, x.dana, x.alert.id, ['Made something up'], '')).rejects.toThrow(/Tick what you did/);
+  });
+});
+
+describe('case manager on each person', () => {
+  it('goes to whoever has the fewest people, and takes the new alerts of that person', async () => {
+    const x = await setup();
+    const [first] = await x.t.ctx.db.select().from(s.people);
+    await ensureCaseManager(x.t.ctx, first);
+    const [one] = await x.t.ctx.db.select().from(s.people).where(eq(s.people.id, first.id));
+    expect(one.caseManagerId).toBe(x.dana.id); // both have none, so the first by id
+    const [second] = await x.t.ctx.db.insert(s.people).values({ orgId: first.orgId, name: 'Second', phone: '2165550999', status: 'active' }).returning();
+    await ensureCaseManager(x.t.ctx, second);
+    const [two] = await x.t.ctx.db.select().from(s.people).where(eq(s.people.id, second.id));
+    expect(two.caseManagerId).toBe(x.lee.id); // dana already has one
+    // Alerts follow the person's case manager, not the alert count.
+    expect(await pickAssignee(x.t.ctx, first.orgId, second.id, 'help')).toBe(x.lee.id);
+    expect(await pickAssignee(x.t.ctx, first.orgId, first.id, 'help')).toBe(x.dana.id);
+  });
+  it('only a program manager can change it, and open alerts move with it', async () => {
+    const x = await setup();
+    const [person] = await x.t.ctx.db.select().from(s.people);
+    await x.t.ctx.db.update(s.people).set({ caseManagerId: x.dana.id }).where(eq(s.people.id, person.id));
+    await x.t.ctx.db.update(s.alerts).set({ status: 'open', ownerId: x.dana.id }).where(eq(s.alerts.id, x.alert.id));
+    await expect(ops.assignCaseManager(x.t.ctx, x.dana, person.id, x.lee.id)).rejects.toThrow(/program manager/);
+    await ops.assignCaseManager(x.t.ctx, x.priya, person.id, x.lee.id);
+    const [moved] = await x.t.ctx.db.select().from(s.alerts).where(eq(s.alerts.id, x.alert.id));
+    expect(moved.ownerId).toBe(x.lee.id);
+    await expect(ops.assignCaseManager(x.t.ctx, x.priya, person.id, 999999)).rejects.toThrow(/Pick someone/);
+  });
+});
+
+describe('editing providers', () => {
+  it('renames, and refuses a name another provider has', async () => {
+    const x = await setup();
+    const a = await saveProvider(x.t.ctx, x.dana, { name: 'Clinic A', place: '1 Main St' });
+    const b = await saveProvider(x.t.ctx, x.dana, { name: 'Clinic B', place: '2 Main St' });
+    const changed = await updateProvider(x.t.ctx, x.dana, a.id, { name: 'Clinic A2', place: '9 Oak St', phone: '216-555-0100', type: 'Counseling' });
+    expect(changed.name).toBe('Clinic A2');
+    expect(changed.type).toBe('Counseling');
+    await expect(updateProvider(x.t.ctx, x.dana, b.id, { name: 'Clinic A2', place: '2 Main St' })).rejects.toThrow(/already has that name/);
+    await expect(updateProvider(x.t.ctx, x.dana, 999999, { name: 'Nope', place: 'x' })).rejects.toThrow(/not found/);
   });
 });
