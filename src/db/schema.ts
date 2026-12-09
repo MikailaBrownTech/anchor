@@ -279,3 +279,25 @@ export const referrals = pgTable(
   },
   (t) => [index('referrals_org_status_idx').on(t.orgId, t.status), index('referrals_person_idx').on(t.personId)],
 );
+
+/** Short bulletin posts caseworkers add for participants: a food pantry, a job fair, a clothing closet. Shown on a public page per organization. */
+export const bulletinItems = pgTable(
+  'bulletin_items',
+  {
+    id: serial('id').primaryKey(),
+    orgId: integer('org_id').notNull().references(() => orgs.id),
+    title: text('title').notNull(),
+    category: text('category').notNull(),
+    area: text('area').notNull().default('Anywhere'),
+    details: text('details').notNull().default(''),
+    place: text('place'),
+    hours: text('hours'),
+    phone: text('phone'),
+    url: text('url'),
+    expiresOn: date('expires_on'), // hidden after this day, so old events drop off by themselves
+    createdBy: integer('created_by').references(() => staff.id),
+    createdAt: at('created_at'),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+  },
+  (t) => [index('bulletin_items_org_idx').on(t.orgId, t.removedAt)],
+);

@@ -127,6 +127,13 @@
       "when": 1796399412983,
       "tag": "0017_close_case",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796406427934,
+      "tag": "0018_bulletin",
+      "breakpoints": true
     }
   ]
 }

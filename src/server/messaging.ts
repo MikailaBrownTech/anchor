@@ -11,6 +11,7 @@ import { isSuppressed, suppress, unsuppress } from './suppression';
 import { consentVersion, renderFor, type Message, type TemplateKey } from './templates';
 import type { Ctx } from './ctx';
 import { planUrl } from './plan-token';
+import { bulletinUrl, isResourcesWord } from './bulletin';
 
 type Person = typeof s.people.$inferSelect;
 
@@ -72,6 +73,7 @@ export const T = {
   pendingUnclear: () => msg('pending_unclear'),
   unenrolled: () => msg('unenrolled'),
   thanks: () => msg('thanks'),
+  resources: (link: string) => msg('resources', { link }),
 };
 
 // ---- Data helpers -------------------------------------------------------------------------------

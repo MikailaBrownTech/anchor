@@ -57,6 +57,7 @@ export const LIBRARY = {
   ride: entry('Reply to RIDE', 'Got it. {contact_line} {emergency}'),
   good: entry('Reply to check-in 1', 'Glad to hear it. Reply HELP any time.'),
   thanks: entry('Reply to thanks', 'You are welcome. Reply HELP any time to talk to a person.'),
+  resources: entry('Reply to RESOURCES: the bulletin', 'Resources near you, kept up to date by our team: {link} Reply HELP to talk to a person. {emergency}'),
   unrecognized: entry('Not understood', 'We did not understand that. Reply YES, NO, HELP, CALL ME or RIDE. Text STOP to quit. {crisis_full}'),
   unclear_again: entry('Not understood twice', 'We still could not understand. A person will read your messages. {contact_line} {crisis_full}'),
   number_check: entry('Number test', 'Test message to check your number. {staff_status} Text STOP to quit. {emergency}'),
