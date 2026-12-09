@@ -22,7 +22,9 @@ export const AUTO = {
   askAfterMs: 2 * HOUR, // how long after a visit starts to ask about it
   askWithinMs: DAY, // never ask about an older visit
   answerFirstMs: 2 * HOUR, // hold a reminder this long after asking
-  checkInWeeks: 4, // one a week for the first four weeks after joining
+  earlyCheckInDays: 2, // the first check-in comes two days after joining, when the first days are the hardest
+  earlyCheckInWithinDays: 5, // and is skipped for anyone who joined longer ago than this
+  checkInWeeks: 4, // then one a week for the first four weeks after joining
   followUpAfterMs: 18 * HOUR, // "we missed you" goes out the morning after a recorded missed visit
   followUpWithinMs: 3 * DAY, // and never for an older one
 };
@@ -163,27 +165,37 @@ async function followUpMissed(ctx: Ctx) {
   }
 }
 
-/** Sent only while staff are open, so someone who answers that they need help can be reached. */
-async function sendCheckIns(ctx: Ctx) {
+/**
+ * The first check-in goes out two days after someone joins, then one a week. Sent only while staff are open, so someone
+ * who answers that they need help can be reached.
+ */
+async function sendCheckIns(ctx: Ctx, early = false) {
   const now = ctx.now();
+  const window = early
+    ? and(lte(s.people.activatedAt, new Date(now.getTime() - AUTO.earlyCheckInDays * DAY)),
+      gt(s.people.activatedAt, new Date(now.getTime() - AUTO.earlyCheckInWithinDays * DAY)), isNull(s.people.lastCheckInAt))
+    : and(lte(s.people.activatedAt, new Date(now.getTime() - 7 * DAY)),
+      gt(s.people.activatedAt, new Date(now.getTime() - (AUTO.checkInWeeks + 1) * 7 * DAY)));
   const due = await ctx.db.select({ person: s.people, hours: s.orgs.hours }).from(s.people)
     .innerJoin(s.orgs, eq(s.orgs.id, s.people.orgId))
     .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), eq(s.people.releaseHold, false), isNull(s.people.chatState),
-      or(isNotNull(s.people.phone), isNotNull(s.people.email)),
-      lte(s.people.activatedAt, new Date(now.getTime() - 7 * DAY)),
-      gt(s.people.activatedAt, new Date(now.getTime() - (AUTO.checkInWeeks + 1) * 7 * DAY))));
+      or(isNotNull(s.people.phone), isNotNull(s.people.email)), window));
 
   for (const { person, hours } of due) {
     if (hours && !isOpen(hours, now)) continue;
     // A week that was missed is not made up later: one check-in covers it.
-    const week = Math.min(AUTO.checkInWeeks, Math.floor((now.getTime() - person.activatedAt!.getTime()) / (7 * DAY)));
-    if (person.checkInsSent >= week) continue;
+    const week = early ? 0 : Math.min(AUTO.checkInWeeks, Math.floor((now.getTime() - person.activatedAt!.getTime()) / (7 * DAY)));
+    if (!early && person.checkInsSent >= week) continue;
     const [recent] = await ctx.db.select({ id: s.messages.id }).from(s.messages).where(and(
       eq(s.messages.personId, person.id), eq(s.messages.direction, 'out'),
       gt(s.messages.at, new Date(now.getTime() - AUTO.quietGapMs)))).limit(1);
     if (recent) continue; // not on top of another message; tried again later
-    const claimed = await ctx.db.update(s.people).set({ checkInsSent: week, lastCheckInAt: now })
-      .where(and(eq(s.people.id, person.id), lt(s.people.checkInsSent, week))).returning({ id: s.people.id });
+    // The early one leaves the weekly count alone, so week one's check-in still goes out as before.
+    const claimed = early
+      ? await ctx.db.update(s.people).set({ lastCheckInAt: now })
+        .where(and(eq(s.people.id, person.id), isNull(s.people.lastCheckInAt))).returning({ id: s.people.id })
+      : await ctx.db.update(s.people).set({ checkInsSent: week, lastCheckInAt: now })
+        .where(and(eq(s.people.id, person.id), lt(s.people.checkInsSent, week))).returning({ id: s.people.id });
     if (claimed.length) await sendText(ctx, person, 'checkin', T.checkIn());
   }
 }
@@ -194,5 +206,6 @@ export async function sendAutoTexts(ctx: Ctx) {
   await askAboutVisits(ctx);
   await sendReminders(ctx);
   await followUpMissed(ctx);
+  await sendCheckIns(ctx, true);
   await sendCheckIns(ctx);
 }

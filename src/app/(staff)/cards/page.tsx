@@ -32,7 +32,7 @@ export default async function CardsPage() {
             <div>
               <b>Anchor</b>
               <div>Text <b>START</b> to<br /><b className="num">{fmtPhone(org.smsNumber)}</b></div>
-              <div className="small">Help with your next step. Free to join, and optional. Message rates may apply.</div>
+              <div className="small"><b>Need a bed, food, or a ride?</b> Help with your next step. Free to join, and optional. Message rates may apply.</div>
               <div className="small"><b>911 emergency · 988 crisis · 211 resources</b></div>
             </div>
           </div>

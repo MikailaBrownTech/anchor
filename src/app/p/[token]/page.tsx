@@ -39,6 +39,11 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
         <div className="card">Nothing is booked yet. A person will be in touch. You can ask for help below.</div>
       )}
 
+      <div className="card">
+        <h2>Tonight</h2>
+        <p>No place to sleep, no food, or no way to get there? Call <a href="tel:211"><b>211</b></a> any hour and say you were just released. Or ask us for a ride below.</p>
+      </div>
+
       {directionsUrl && <a className="btn wide" href={directionsUrl} rel="noreferrer">Get directions</a>}
       {callNumber && (
         <a className="btn wide" href={`tel:${callNumber.replace(/[^\d+]/g, '')}`}>

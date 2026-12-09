@@ -60,6 +60,7 @@ export default async function OutcomesPage({ searchParams }: { searchParams: Pro
       <div className="tiles featured">
         <Stat icon={CalendarCheck} label="First treatment visit kept within 7 days" value={share(o.keptWithin7, o.enrolled)} detail={`${o.keptWithin7} of ${o.enrolled} people`} />
         <Stat icon={Users} label="Joined" value={o.enrolled} />
+        <Stat icon={MessageSquare} label="Replied within 3 days of joining" value={o.repliedWithin3} detail={share(o.repliedWithin3, o.enrolled)} />
         <Stat icon={MessageSquare} label="Replied at least once" value={o.replied} detail={share(o.replied, o.enrolled)} />
         <Stat icon={MessageCircleQuestion} label="Questions answered, first 7 days" value={share(o.answered, o.asked)} detail={`${o.answered} of ${o.asked} texts`} />
         <Stat icon={BellRing} label="Alerts acted on by due time" value={share(o.alertsOnTime, o.alertsTimed)} detail={`${o.alertsOnTime} of ${o.alertsTimed}; ${o.alertsRaised} raised`} />

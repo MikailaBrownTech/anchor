@@ -60,6 +60,40 @@ describe('weekly check-ins', () => {
     expect(x.checkIns()[0].body).toMatch(/Reply 1 if OK, 2 if it is hard, or 3.*911.*988/s);
   });
 
+  it('the first check-in comes two days after joining, once, and week one still follows', async () => {
+    const x = await setup();
+    x.goTo(on(11, 24, 14)); // day one: too early
+    await sendAutoTexts(x.t.ctx);
+    expect(x.checkIns()).toHaveLength(0);
+    x.goTo(on(11, 25, 14)); // day two
+    await sendAutoTexts(x.t.ctx);
+    await sendAutoTexts(x.t.ctx);
+    expect(x.checkIns()).toHaveLength(1);
+    expect((await x.who()).checkInsSent).toBe(0);
+    x.goTo(on(11, 27, 14)); // still only one
+    await sendAutoTexts(x.t.ctx);
+    expect(x.checkIns()).toHaveLength(1);
+    x.goTo(on(11, 30, 14)); // week one
+    await sendAutoTexts(x.t.ctx);
+    expect(x.checkIns()).toHaveLength(2);
+    expect((await x.who()).checkInsSent).toBe(1);
+  });
+
+  it('no early check-in for someone who joined more than five days ago', async () => {
+    const x = await setup();
+    x.goTo(on(11, 29, 14)); // day six: past the early window
+    await sendAutoTexts(x.t.ctx);
+    expect(x.checkIns()).toHaveLength(0);
+  });
+
+  it('a 2 after the day-two check-in raises the alert', async () => {
+    const y = await setup();
+    y.goTo(on(11, 25, 14));
+    await sendAutoTexts(y.t.ctx);
+    await y.say('2');
+    expect((await y.alerts()).map((a) => a.reason)).toEqual(['Person said they are struggling (check-in 2).']);
+  });
+
   it('wait until staff are open, and are not made up after a gap', async () => {
     const x = await setup();
     x.goTo(on(11, 30, 9)); // Monday before opening

@@ -77,6 +77,7 @@ export function outcomesCsv(o: Outcomes, trend: Awaited<ReturnType<typeof weekly
     ['First treatment visit kept within 7 days', o.keptWithin7, o.enrolled, share(o.keptWithin7, o.enrolled)],
     ['Joined', o.enrolled],
     ['Replied at least once', o.replied, o.enrolled, share(o.replied, o.enrolled)],
+    ['Replied within 3 days of joining', o.repliedWithin3, o.enrolled, share(o.repliedWithin3, o.enrolled)],
     ['Questions answered, first 7 days', o.answered, o.asked, share(o.answered, o.asked)],
     ['Alerts acted on by due time', o.alertsOnTime, o.alertsTimed, share(o.alertsOnTime, o.alertsTimed)],
     ['Alerts raised', o.alertsRaised],
@@ -124,6 +125,7 @@ export async function outcomes(ctx: Ctx, staff: Staff, days = 0, range?: Range |
     .where(and(eq(s.alerts.orgId, staff.orgId), gte(s.alerts.createdAt, since), until ? lte(s.alerts.createdAt, until) : undefined));
 
   let replied = 0;
+  let repliedWithin3 = 0;
   let asked = 0;
   let answered = 0;
   let keptWithin7 = 0;
@@ -145,6 +147,7 @@ export async function outcomes(ctx: Ctx, staff: Staff, days = 0, range?: Range |
     if (visitTo > now) stillInWindow++;
     const mine = messages.filter((m) => m.personId === p.id);
     if (mine.some((m) => m.direction === 'in' && m.at.getTime() > start)) replied++;
+    if (mine.some((m) => m.direction === 'in' && m.at.getTime() > start && m.at.getTime() <= start + 3 * DAY)) repliedWithin3++;
     // A question counts as answered if the person texted back before we asked again.
     const asks = mine.filter((m) => m.direction === 'out' && ASKS.includes(m.kind) && m.status === 'delivered' && m.at.getTime() >= start && m.at.getTime() <= end);
     asks.forEach((q, i) => {
@@ -185,6 +188,7 @@ export async function outcomes(ctx: Ctx, staff: Staff, days = 0, range?: Range |
     range: range ?? null,
     enrolled: people.length,
     replied,
+    repliedWithin3,
     asked,
     answered,
     keptWithin7,

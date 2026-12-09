@@ -164,9 +164,9 @@ describe('follow-up after a missed visit', () => {
     x.goTo(on(11, 24, 20)); // after 7 PM
     await sendAutoTexts(x.t.ctx);
     expect(x.texts()).toHaveLength(0);
-    x.goTo(on(11, 27, 12)); // four days later
+    x.goTo(on(11, 27, 12)); // four days later: only the routine check-in, no "we missed you"
     await sendAutoTexts(x.t.ctx);
-    expect(x.texts()).toHaveLength(0);
+    expect(x.texts().filter((m) => !/^Checking in/.test(m))).toHaveLength(0);
   });
 
   it('not when they said they missed it themselves, or have another visit, or staff are on it', async () => {

@@ -195,6 +195,8 @@ describe('removing personal data (FR-17, NFR-16)', () => {
 
   it('lists people after 12 months without contact, but not before, and not with a visit ahead', async () => {
     const { t, dana, person } = await setup();
+    // The record is dated by the test clock, not the real one, so the test does not depend on today's date.
+    await t.ctx.db.update(s.people).set({ createdAt: t.ctx.now() });
     t.advance(300 * DAY);
     expect(await dueForRemoval(t.ctx)).toEqual([]);
     t.advance(80 * DAY);
