@@ -27,8 +27,7 @@ Checks: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`.
 ## Set up staff sign-in
 In the Supabase dashboard:
 1. **Turn off public sign-up:** Authentication > Sign In / Providers, switch off "Allow new users to sign up". Staff accounts are created by you only.
-2. **Check app-based codes are on:** Authentication > Multi-Factor, "TOTP (app authenticator)" enabled.
-3. **Create accounts:** Authentication > Users > Add user. Use a staff email (the demo records are `dana@demo.test` and `priya@demo.test`), set a strong password, and tick "Auto Confirm User".
+2. **Create accounts:** Authentication > Users > Add user. Use a staff email (the demo records are `dana@demo.test` and `priya@demo.test`), set a strong password, and tick "Auto Confirm User".
 
 Then link the accounts to staff records:
 ```
@@ -36,9 +35,7 @@ npm run staff -- link                                              # links accou
 npm run staff -- add you@example.org "Your Name" program_manager   # or add a new staff record and link it
 npm run staff -- list
 ```
-Open `/login`. The first sign-in shows a QR code to scan with an authenticator app. A signed-in account with no linked staff record gets no access.
-
-If someone loses their authenticator, delete their MFA factor in the Supabase dashboard (or delete and re-create the user, clear `staff.auth_user_id`, and link again).
+Open `/login`. Sign in with email and password; there is no second step. A signed-in account with no linked staff record gets no access.
 
 ## Staff screens
 Program managers and admins can switch between **Staff view** and **Admin view** in the top bar. Staff view applies a case manager's permissions on the server, so it hides the manager pages and blocks manager actions until they switch back. Case managers have no switch.

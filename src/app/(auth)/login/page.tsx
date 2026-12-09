@@ -7,7 +7,7 @@ export default function LoginPage() {
   return (
     <>
       <h1>Staff sign in</h1>
-      <p className="muted">Use your email and password. A code from your authenticator app comes next.</p>
+      <p className="muted">Use your email and password.</p>
       {supabaseEnv() ? <LoginForm /> : (
         <div className="err">
           Sign-in is not set up yet. Add <code>NEXT_PUBLIC_SUPABASE_URL</code> and{' '}

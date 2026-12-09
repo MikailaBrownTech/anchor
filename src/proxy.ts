@@ -29,5 +29,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/caseload/:path*', '/mine/:path*', '/release/:path*', '/referrals/:path*', '/rides/:path*', '/resources/:path*', '/at-risk/:path*', '/providers/:path*', '/enrollment/:path*', '/calendar/:path*', '/people/:path*', '/alerts/:path*', '/team/:path*', '/cards/:path*', '/outcomes/:path*', '/templates/:path*', '/privacy/:path*', '/mfa/:path*', '/login', '/no-access'],
+  matcher: ['/caseload/:path*', '/mine/:path*', '/release/:path*', '/referrals/:path*', '/rides/:path*', '/resources/:path*', '/at-risk/:path*', '/providers/:path*', '/enrollment/:path*', '/calendar/:path*', '/people/:path*', '/alerts/:path*', '/team/:path*', '/cards/:path*', '/outcomes/:path*', '/templates/:path*', '/privacy/:path*', '/login', '/no-access'],
 };

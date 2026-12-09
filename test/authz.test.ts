@@ -21,19 +21,12 @@ describe('switching between staff and admin view', () => {
 
 describe('who may enter the staff screens', () => {
   it('sends signed-out visitors to sign in', () => {
-    expect(decide({ signedIn: false, staff: null, level: null, hasFactor: false })).toEqual({ ok: false, redirect: '/login' });
+    expect(decide({ signedIn: false, staff: null })).toEqual({ ok: false, redirect: '/login' });
   });
-  it('refuses a signed-in account that is not linked to staff, even with the second factor', () => {
-    expect(decide({ signedIn: true, staff: null, level: 'aal2', hasFactor: true })).toEqual({ ok: false, redirect: '/no-access' });
+  it('refuses a signed-in account that is not linked to staff, ', () => {
+    expect(decide({ signedIn: true, staff: null })).toEqual({ ok: false, redirect: '/no-access' });
   });
-  it('requires staff without an authenticator to set one up', () => {
-    expect(decide({ signedIn: true, staff, level: 'aal1', hasFactor: false })).toEqual({ ok: false, redirect: '/mfa/setup' });
-  });
-  it('a password alone is not enough once an authenticator exists', () => {
-    expect(decide({ signedIn: true, staff, level: 'aal1', hasFactor: true })).toEqual({ ok: false, redirect: '/mfa' });
-    expect(decide({ signedIn: true, staff, level: null, hasFactor: true })).toEqual({ ok: false, redirect: '/mfa' });
-  });
-  it('lets in linked staff who passed the second factor', () => {
-    expect(decide({ signedIn: true, staff, level: 'aal2', hasFactor: true })).toEqual({ ok: true, staff });
+  it('lets in linked staff', () => {
+    expect(decide({ signedIn: true, staff })).toEqual({ ok: true, staff });
   });
 });

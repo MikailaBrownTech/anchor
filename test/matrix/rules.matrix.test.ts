@@ -191,14 +191,13 @@ describe('spreadsheet cells cannot run as formulas', () => {
 const person = (role: Staff['role']) => ({ id: 1, orgId: 1, name: 'Pat', email: 'p@x.test', role, authUserId: 'a', notifyEmail: true, lastDigestOn: null, createdAt: new Date() }) as Staff;
 describe('sign-in decisions', () => {
   const states: AuthState[] = [];
-  for (const signedIn of [false, true]) for (const hasStaff of [false, true]) for (const level of [null, 'aal1', 'aal2'] as const) for (const hasFactor of [false, true]) {
-    states.push({ signedIn, staff: hasStaff ? person('case_manager') : null, level, hasFactor });
+  for (const signedIn of [false, true]) for (const hasStaff of [false, true]) {
+    states.push({ signedIn, staff: hasStaff ? person('case_manager') : null });
   }
-  it.each(states.map((s) => [`signedIn ${s.signedIn}, staff ${!!s.staff}, level ${s.level}, factor ${s.hasFactor}`, s] as const))('%s', (_label, state) => {
+  it.each(states.map((s) => [`signedIn ${s.signedIn}, staff ${!!s.staff}`, s] as const))('%s', (_label, state) => {
     const d = decide(state);
     if (!state.signedIn) expect(d).toEqual({ ok: false, redirect: '/login' });
     else if (!state.staff) expect(d).toEqual({ ok: false, redirect: '/no-access' });
-    else if (state.level !== 'aal2') expect(d).toEqual({ ok: false, redirect: state.hasFactor ? '/mfa' : '/mfa/setup' });
     else expect(d.ok).toBe(true);
   });
 });
