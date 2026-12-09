@@ -22,6 +22,7 @@ export const AUTO = {
   askAfterMs: 2 * HOUR, // how long after a visit starts to ask about it
   askWithinMs: DAY, // never ask about an older visit
   answerFirstMs: 2 * HOUR, // hold a reminder this long after asking
+  dayAfterDays: 1, // the day after joining: where to sleep and eat, with no question to answer
   earlyCheckInDays: 2, // the first check-in comes two days after joining, when the first days are the hardest
   earlyCheckInWithinDays: 5, // and is skipped for anyone who joined longer ago than this
   checkInWeeks: 4, // then one a week for the first four weeks after joining
@@ -169,6 +170,28 @@ async function followUpMissed(ctx: Ctx) {
  * The first check-in goes out two days after someone joins, then one a week. Sent only while staff are open, so someone
  * who answers that they need help can be reached.
  */
+/** The morning after joining: a plain text about a bed, food and a ride. Once per person (the sent text is the marker). */
+async function sendDayAfter(ctx: Ctx) {
+  const now = ctx.now();
+  const due = await ctx.db.select({ person: s.people, hours: s.orgs.hours }).from(s.people)
+    .innerJoin(s.orgs, eq(s.orgs.id, s.people.orgId))
+    .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), eq(s.people.releaseHold, false), isNull(s.people.chatState),
+      or(isNotNull(s.people.phone), isNotNull(s.people.email)),
+      lte(s.people.activatedAt, new Date(now.getTime() - AUTO.dayAfterDays * DAY)),
+      gt(s.people.activatedAt, new Date(now.getTime() - AUTO.earlyCheckInWithinDays * DAY))));
+  for (const { person, hours } of due) {
+    if (hours && !isOpen(hours, now)) continue;
+    const [already] = await ctx.db.select({ id: s.messages.id }).from(s.messages)
+      .where(and(eq(s.messages.personId, person.id), eq(s.messages.kind, 'dayafter'))).limit(1);
+    if (already) continue;
+    const [recent] = await ctx.db.select({ id: s.messages.id }).from(s.messages).where(and(
+      eq(s.messages.personId, person.id), eq(s.messages.direction, 'out'),
+      gt(s.messages.at, new Date(now.getTime() - AUTO.quietGapMs)))).limit(1);
+    if (recent) continue;
+    await sendText(ctx, person, 'dayafter', T.dayAfter());
+  }
+}
+
 async function sendCheckIns(ctx: Ctx, early = false) {
   const now = ctx.now();
   const window = early
@@ -196,7 +219,7 @@ async function sendCheckIns(ctx: Ctx, early = false) {
         .where(and(eq(s.people.id, person.id), isNull(s.people.lastCheckInAt))).returning({ id: s.people.id })
       : await ctx.db.update(s.people).set({ checkInsSent: week, lastCheckInAt: now })
         .where(and(eq(s.people.id, person.id), lt(s.people.checkInsSent, week))).returning({ id: s.people.id });
-    if (claimed.length) await sendText(ctx, person, 'checkin', T.checkIn());
+    if (claimed.length) await sendText(ctx, person, 'checkin', early ? T.checkInFirst() : T.checkIn());
   }
 }
 
@@ -206,6 +229,7 @@ export async function sendAutoTexts(ctx: Ctx) {
   await askAboutVisits(ctx);
   await sendReminders(ctx);
   await followUpMissed(ctx);
+  await sendDayAfter(ctx);
   await sendCheckIns(ctx, true);
   await sendCheckIns(ctx);
 }

@@ -52,6 +52,9 @@ export const T = {
   askAttendance: (when: string) => msg('ask_attendance', { when }),
   attended: () => msg('attended'),
   checkIn: () => msg('check_in'),
+  dayAfter: () => msg('day_after'),
+  checkInFirst: () => msg('check_in_first'),
+  checkInHelp: (contact: string, link: string) => msg('check_in_help', { contact_line: contact, link }),
   // Sent by a staff member's one-tap action (see quick-actions.ts).
   ridePass: () => msg('ride_pass'),
   rideArranged: () => msg('ride_arranged'),
@@ -573,7 +576,7 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
       return void (await sendText(ctx, person, 'other', T.good()));
     case '2': case '3':
       await createAlert(ctx, person, 'help', checkInReason(word));
-      return void (await sendText(ctx, person, 'other', T.help(contact, helpPhone)));
+      return void (await sendText(ctx, person, 'other', T.checkInHelp(contact, bulletinUrl(ctx, person.orgId))));
     default:
       if (isResourcesWord(word)) return void (await sendText(ctx, person, 'other', T.resources(bulletinUrl(ctx, person.orgId))));
       if (BENIGN_WORDS.has(word)) return void (await sendText(ctx, person, 'other', T.thanks()));

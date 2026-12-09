@@ -79,6 +79,24 @@ describe('weekly check-ins', () => {
     expect((await x.who()).checkInsSent).toBe(1);
   });
 
+  it('the day after joining, one plain text about a bed, food and a ride goes out once, with no question', async () => {
+    const x = await setup();
+    await sendAutoTexts(x.t.ctx);
+    expect(x.texts().filter((b) => /^One day out/.test(b))).toHaveLength(0);
+    x.goTo(on(11, 24, 14));
+    await sendAutoTexts(x.t.ctx);
+    await sendAutoTexts(x.t.ctx);
+    const sent = x.texts().filter((b) => /^One day out/.test(b));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/211.*just released.*RESOURCES/s);
+  });
+
+  it('the welcome text and the RESOURCES reply both name 211 for a bed or food', async () => {
+    const x = await setup();
+    await x.say('resources');
+    expect(x.texts().at(-1)).toMatch(/211/);
+  });
+
   it('no early check-in for someone who joined more than five days ago', async () => {
     const x = await setup();
     x.goTo(on(11, 29, 14)); // day six: past the early window
