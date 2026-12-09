@@ -5,14 +5,10 @@ import { db } from '@/db/client';
 import * as s from '@/db/schema';
 import { normPhone } from '@/lib/phone';
 import { fmtWhen } from '@/lib/time';
-import { DeleteEnrollmentButton, SimForm } from './sim-form';
+import { DeleteEnrollmentButton } from './sim-form';
+import { IPhone, type PhoneMsg } from './sim-phone';
 
 export const dynamic = 'force-dynamic';
-
-const bubble = (out: boolean) => ({
-  padding: '8px 12px', borderRadius: 14, margin: '6px 0', maxWidth: '85%', overflowWrap: 'anywhere' as const,
-  background: out ? '#dbe7f7' : '#e3e3e8', marginLeft: out ? 0 : 'auto',
-});
 
 export default async function Simulator({ searchParams }: { searchParams: Promise<{ phone?: string; to?: string; note?: string }> }) {
   if (!simEnabled()) notFound();
@@ -28,63 +24,64 @@ export default async function Simulator({ searchParams }: { searchParams: Promis
     ? await db.select().from(s.alerts).where(and(eq(s.alerts.personId, person.id), ne(s.alerts.status, 'closed')))
     : [];
 
+  const phoneMsgs: PhoneMsg[] = msgs.map((m) => ({ id: m.id, out: m.direction === 'out', body: m.body, status: m.status, at: new Date(m.at).toISOString() }));
+
   return (
     <>
       <h1>Phone simulator</h1>
-      <p style={{ color: '#566873' }}>
+      <p className="lede">
         Demo only. Pretend to be a person texting. Numbers ending in 0000 simulate a failed delivery.
         Organization numbers: {orgs.map((o) => o.smsNumber).join(', ')}
       </p>
-      <SimForm phone={phone} to={to} />
-      <form method="post" action="/sim/reset" style={{ display: 'inline' }}>
-        <input type="hidden" name="phone" value={phone} />
-        <input type="hidden" name="to" value={to} />
-        <button style={{ font: 'inherit', padding: '10px 14px', background: '#fff', color: '#14202b', border: '2px solid #14202b', borderRadius: 8 }}>
-          Reset texts
-        </button>
-      </form>{' '}
-      <DeleteEnrollmentButton phone={phone} to={to} />
-      <p style={{ color: '#566873', fontSize: '.9rem' }}>
-        Reset texts clears only this thread. Enrollment, consent, appointments and alerts stay. Delete enrollment removes everything for this number.
-      </p>
-      <h2>Skip ahead</h2>
-      <form method="post" action="/sim/skip">
-        <input type="hidden" name="phone" value={phone} />
-        <input type="hidden" name="to" value={to} />
-        {[3, 24, 48].map((h) => (
-          <button key={h} name="hours" value={h} style={{ font: 'inherit', padding: '10px 14px', marginRight: 8, background: '#fff', color: '#14202b', border: '2px solid #14202b', borderRadius: 8 }}>
-            {h === 3 ? '3 hours' : `${h / 24} day${h === 24 ? '' : 's'}`} later
-          </button>
-        ))}
-      </form>
-      {q.note && <p><b>{q.note}</b></p>}
-      <p style={{ color: '#566873', fontSize: '.9rem' }}>
-        Pretends time passed for this person, then runs the background jobs once so reminders, &quot;did you make it&quot;, check-ins and follow-ups can fire. Texts go out at any hour here. It moves this person&apos;s dates, so it cannot be undone.
-      </p>
-      <h2>Thread</h2>
-      <div style={{ background: '#fff', border: '1px solid #d5dee3', borderRadius: 10, padding: 14 }}>
-        {msgs.length === 0 && <p style={{ color: '#566873' }}>No texts yet. Try START.</p>}
-        {msgs.map((m) => (
-          <div key={m.id} style={bubble(m.direction === 'out')}>
-            {m.body}
-            <div style={{ color: '#566873', fontSize: '.85rem' }}>{m.direction === 'out' ? `Anchor, ${m.status}` : 'You'}</div>
+      <div className="simgrid">
+        <IPhone phone={phone} to={to} name={orgs.find((o) => o.smsNumber === to)?.name ?? 'Anchor'} msgs={phoneMsgs} />
+        <div className="simside">
+          {q.note && <div className="simnote">{q.note}</div>}
+          <form method="get" action="/sim" className="simcard">
+            <h2>Who is texting</h2>
+            <label>Your phone<input name="phone" defaultValue={phone} /></label>
+            <label>Text to<input name="to" defaultValue={to} /></label>
+            <button className="simbtn dark">Switch</button>
+          </form>
+          <div className="simcard">
+            <h2>Skip ahead</h2>
+            <form method="post" action="/sim/skip" className="simrow">
+              <input type="hidden" name="phone" value={phone} />
+              <input type="hidden" name="to" value={to} />
+              {[3, 24, 48].map((h) => (
+                <button key={h} name="hours" value={h} className="simbtn">
+                  {h === 3 ? '3 hours' : `${h / 24} day${h === 24 ? '' : 's'}`} later
+                </button>
+              ))}
+            </form>
+            <p className="simhint">
+              Pretends time passed for this person, then runs the background jobs once so reminders, &quot;did you make it&quot;, check-ins and follow-ups can fire. Texts go out at any hour here. It moves this person&apos;s dates, so it cannot be undone.
+            </p>
           </div>
-        ))}
-      </div>
-      <h2>What staff would see</h2>
-      <div style={{ background: '#fff', border: '1px solid #d5dee3', borderRadius: 10, padding: 14 }}>
-        <p>Person status: <b>{person ? person.status : 'not enrolled'}</b></p>
-        {alerts.length === 0 ? <p style={{ color: '#566873' }}>No open alerts.</p> : (
-          <ul>
-            {alerts.map((a) => (
-              <li key={a.id}>
+          <div className="simcard">
+            <h2>Start over</h2>
+            <div className="simrow">
+              <form method="post" action="/sim/reset">
+                <input type="hidden" name="phone" value={phone} />
+                <input type="hidden" name="to" value={to} />
+                <button className="simbtn">Reset texts</button>
+              </form>
+              <DeleteEnrollmentButton phone={phone} to={to} />
+            </div>
+            <p className="simhint">Reset texts clears only this thread. Enrollment, consent, appointments and alerts stay. Delete enrollment removes everything for this number.</p>
+          </div>
+          <div className="simcard">
+            <h2>What staff would see</h2>
+            <p style={{ margin: '0 0 6px' }}>Person status: <b>{person ? person.status : 'not enrolled'}</b></p>
+            {alerts.length === 0 ? <p className="simhint" style={{ margin: 0 }}>No open alerts.</p> : alerts.map((a) => (
+              <div key={a.id} className="simalert">
                 <b>{a.kind}</b>: {a.reason}
                 {a.afterHours ? ' (arrived after hours)' : ''}
                 {a.dueAt ? ` Due by ${fmtWhen(a.dueAt)}.` : ''}
-              </li>
+              </div>
             ))}
-          </ul>
-        )}
+          </div>
+        </div>
       </div>
     </>
   );
