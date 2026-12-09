@@ -575,6 +575,7 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
       await createAlert(ctx, person, 'help', checkInReason(word));
       return void (await sendText(ctx, person, 'other', T.help(contact, helpPhone)));
     default:
+      if (isResourcesWord(word)) return void (await sendText(ctx, person, 'other', T.resources(bulletinUrl(ctx, person.orgId))));
       if (BENIGN_WORDS.has(word)) return void (await sendText(ctx, person, 'other', T.thanks()));
       return void (await replyUnrecognized(ctx, person, contact));
   }

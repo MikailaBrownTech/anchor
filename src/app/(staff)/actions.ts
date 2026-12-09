@@ -11,6 +11,7 @@ import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
 import { closeCase, reopenCase } from '@/server/close-case';
+import { addBulletinItem, removeBulletinItem } from '@/server/bulletin';
 import { removeProvider, saveProvider, updateProvider } from '@/server/providers';
 import { setBarrier } from '@/server/barriers';
 import { addNote, deleteNote } from '@/server/notes';
@@ -155,6 +156,18 @@ export async function setCaseManager(f: FormData) {
 export async function addProvider(f: FormData) {
   await act('/providers', 'Provider saved.', (ctx, staff) =>
     saveProvider(ctx, staff, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') }));
+}
+
+export async function addBulletin(f: FormData) {
+  await act('/resources', 'Posted. People can see it now.', (ctx, staff) => addBulletinItem(ctx, staff, {
+    title: str(f, 'title'), category: str(f, 'category'), area: str(f, 'area'), details: str(f, 'details'), place: str(f, 'place'),
+    hours: str(f, 'hours'), phone: str(f, 'phone'), url: str(f, 'url'), expiresOn: str(f, 'expiresOn'),
+  }));
+}
+
+export async function removeBulletin(f: FormData) {
+  const postId = id(f, 'postId');
+  await act('/resources', 'Post taken down.', (ctx, staff) => removeBulletinItem(ctx, staff, postId));
 }
 
 export async function editProvider(f: FormData) {

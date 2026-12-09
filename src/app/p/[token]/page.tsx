@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { fmtPhone } from '@/lib/phone';
 import { fmtWhen } from '@/lib/time';
 import { contactLine, staffLine } from '@/server/messaging';
+import { bulletinUrl } from '@/server/bulletin';
 import { planData } from '@/server/plan';
 import { getCtx } from '@/server/runtime';
 
@@ -42,6 +43,7 @@ export default async function PlanPage({ params, searchParams }: { params: Promi
       <div className="card">
         <h2>Tonight</h2>
         <p>No place to sleep, no food, or no way to get there? Call <a href="tel:211"><b>211</b></a> any hour and say you were just released. Or ask us for a ride below.</p>
+        <p><a href={bulletinUrl(ctx, org.id)}>See local resources: food, clothing, jobs and more</a></p>
       </div>
 
       {directionsUrl && <a className="btn wide" href={directionsUrl} rel="noreferrer">Get directions</a>}

@@ -1,6 +1,11 @@
-import { ExternalLink, Link2, Phone } from 'lucide-react';
+import { ExternalLink, Link2, Megaphone, Phone } from 'lucide-react';
+import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
-import { PageHead, Panel } from '../ui';
+import { BULLETIN_CATEGORIES, LIMITS, bulletinUrl, staffBulletin } from '@/server/bulletin';
+import { fmtDate } from '@/lib/time';
+import { fmtPhone } from '@/lib/phone';
+import { addBulletin, removeBulletin } from '../actions';
+import { Message, PageHead, Panel, type Flash } from '../ui';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,13 +55,60 @@ const PHONES = [
   { name: '211', number: '211', note: 'Local help finder.' },
 ];
 
-export default async function ResourcesPage() {
-  await requireStaff();
+export default async function ResourcesPage({ searchParams }: { searchParams: Promise<Flash> }) {
+  const staff = await requireStaff();
+  const ctx = getCtx();
+  const posts = await staffBulletin(ctx, staff);
+  const link = bulletinUrl(ctx, staff.orgId);
   return (
     <>
+      <Message {...await searchParams} />
       <PageHead icon={Link2} title="Resources" sub="The sites you open every day, in one place. Links open in a new tab." />
       <div className="cols main-rail">
         <div className="stack">
+          <Panel icon={Megaphone} title={`Local bulletin (${posts.length})`}>
+            <p className="muted">Short posts for people in the program: a food pantry, a job fair, a clothing closet. Anyone who texts RESOURCES gets the link. Do not put any person&apos;s name or details here.</p>
+            <p><a href={link} target="_blank" rel="noopener noreferrer"><b>Open the page people see</b> <ExternalLink aria-hidden size={14} /></a></p>
+            <ul className="todo">
+              {posts.length === 0 && <li className="muted">Nothing posted yet.</li>}
+              {posts.map((p) => (
+                <li key={p.id} style={{ display: 'block' }}>
+                  <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+                    <div className="grow">
+                      <b>{p.title}</b> {p.expired && <span className="tag hot">Ended</span>}
+                      <div className="muted">{p.category} · {p.area}{p.expiresOn ? ` · until ${fmtDate(p.expiresOn)}` : ''}{p.by ? ` · posted by ${p.by}` : ''}</div>
+                      {p.details && <div>{p.details}</div>}
+                      <div className="muted">{[p.place, p.hours, p.phone && fmtPhone(p.phone)].filter(Boolean).join(' · ')}</div>
+                    </div>
+                    <form action={removeBulletin}>
+                      <input type="hidden" name="postId" value={p.id} />
+                      <button className="danger small">Take down</button>
+                    </form>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <details open={posts.length === 0}>
+              <summary><b>Add a post</b></summary>
+              <form action={addBulletin}>
+                <label>Title<input name="title" required maxLength={LIMITS.title} placeholder="Free lunch at St. Paul's" /></label>
+                <label>Category
+                  <select name="category" required defaultValue="">
+                    <option value="" disabled>Choose…</option>
+                    {BULLETIN_CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                </label>
+                <label>Details<textarea name="details" rows={3} maxLength={LIMITS.details} placeholder="Short and plain. What is it, who is it for?" /></label>
+                <label>Where<input name="place" maxLength={LIMITS.place} placeholder="Address" /></label>
+                <label>Neighborhood or area<input name="area" maxLength={LIMITS.area} placeholder="Anywhere" /></label>
+                <label>Hours<input name="hours" maxLength={LIMITS.hours} placeholder="Weekdays 11 to 1" /></label>
+                <label>Phone<input name="phone" maxLength={30} /></label>
+                <label>Web address<input name="url" maxLength={LIMITS.url} placeholder="https://" /></label>
+                <label>Last day (blank = until you take it down)<input name="expiresOn" type="date" /></label>
+                <p><button>Post</button></p>
+              </form>
+            </details>
+          </Panel>
           {GROUPS.map((g) => (
             <Panel key={g.title} icon={Link2} title={g.title}>
               <ul className="links">
