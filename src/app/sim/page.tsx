@@ -10,6 +10,12 @@ import { IPhone, type PhoneMsg } from './sim-phone';
 
 export const dynamic = 'force-dynamic';
 
+// People to pick from in the demo. Each has their own phone number, so each keeps a separate thread.
+const PEOPLE = [
+  { name: 'Lucas Gates', phone: '2165550142' },
+  { name: 'Demo person', phone: '2165550111' },
+];
+
 export default async function Simulator({ searchParams }: { searchParams: Promise<{ phone?: string; to?: string; note?: string }> }) {
   if (!simEnabled()) notFound();
   const q = await searchParams;
@@ -39,6 +45,11 @@ export default async function Simulator({ searchParams }: { searchParams: Promis
           {q.note && <div className="simnote">{q.note}</div>}
           <form method="get" action="/sim" className="simcard">
             <h2>Who is texting</h2>
+            <div className="simrow" style={{ marginBottom: 10 }}>
+              {PEOPLE.map((p) => (
+                <a key={p.phone} className={`simbtn ${digits === p.phone ? 'dark' : ''}`} style={{ textDecoration: 'none' }} href={`/sim?${new URLSearchParams({ phone: p.phone, to })}`}>{p.name}</a>
+              ))}
+            </div>
             <label>Your phone<input name="phone" defaultValue={phone} /></label>
             <label>Text to<input name="to" defaultValue={to} /></label>
             <button className="simbtn dark">Switch</button>

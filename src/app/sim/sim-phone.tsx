@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 export type PhoneMsg = { id: number; out: boolean; body: string; status: string; at: string };
 
 // The words Anchor understands. Anything else is answered with a "we did not understand" message.
-const QUICK = ['START', 'YES', 'NO', 'HELP', 'CALL ME', 'RIDE', 'PHONE', 'VISIT', '1', '2', '3', 'STOP'];
+const QUICK = ['START', 'YES', 'Lucas Gates', 'NO', 'HELP', 'CALL ME', 'RIDE', 'PHONE', 'VISIT', '1', '2', '3', 'STOP'];
 
 const zone = 'America/New_York';
 const dayKey = (d: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(d));
