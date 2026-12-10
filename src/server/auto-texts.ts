@@ -166,21 +166,17 @@ async function followUpMissed(ctx: Ctx) {
   }
 }
 
-/**
- * The first check-in goes out two days after someone joins, then one a week. Sent only while staff are open, so someone
- * who answers that they need help can be reached.
- */
 /** The morning after joining: a plain text about a bed, food and a ride. Once per person (the sent text is the marker). */
-async function sendDayAfter(ctx: Ctx) {
+async function sendDayAfter(ctx: Ctx, anyHour: boolean) {
   const now = ctx.now();
   const due = await ctx.db.select({ person: s.people, hours: s.orgs.hours }).from(s.people)
     .innerJoin(s.orgs, eq(s.orgs.id, s.people.orgId))
-    .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), eq(s.people.releaseHold, false), isNull(s.people.chatState),
+    .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), eq(s.people.releaseHold, false),
       or(isNotNull(s.people.phone), isNotNull(s.people.email)),
       lte(s.people.activatedAt, new Date(now.getTime() - AUTO.dayAfterDays * DAY)),
       gt(s.people.activatedAt, new Date(now.getTime() - AUTO.earlyCheckInWithinDays * DAY))));
   for (const { person, hours } of due) {
-    if (hours && !isOpen(hours, now)) continue;
+    if (!anyHour && hours && !isOpen(hours, now)) continue;
     const [already] = await ctx.db.select({ id: s.messages.id }).from(s.messages)
       .where(and(eq(s.messages.personId, person.id), eq(s.messages.kind, 'dayafter'))).limit(1);
     if (already) continue;
@@ -192,7 +188,11 @@ async function sendDayAfter(ctx: Ctx) {
   }
 }
 
-async function sendCheckIns(ctx: Ctx, early = false) {
+/**
+ * The first check-in goes out two days after someone joins, then one a week. Sent only while staff are open, so someone
+ * who answers that they need help can be reached.
+ */
+async function sendCheckIns(ctx: Ctx, anyHour: boolean, early = false) {
   const now = ctx.now();
   const window = early
     ? and(lte(s.people.activatedAt, new Date(now.getTime() - AUTO.earlyCheckInDays * DAY)),
@@ -205,7 +205,7 @@ async function sendCheckIns(ctx: Ctx, early = false) {
       or(isNotNull(s.people.phone), isNotNull(s.people.email)), window));
 
   for (const { person, hours } of due) {
-    if (hours && !isOpen(hours, now)) continue;
+    if (!anyHour && hours && !isOpen(hours, now)) continue;
     // A week that was missed is not made up later: one check-in covers it.
     const week = early ? 0 : Math.min(AUTO.checkInWeeks, Math.floor((now.getTime() - person.activatedAt!.getTime()) / (7 * DAY)));
     if (!early && person.checkInsSent >= week) continue;
@@ -223,13 +223,15 @@ async function sendCheckIns(ctx: Ctx, early = false) {
   }
 }
 
-export async function sendAutoTexts(ctx: Ctx) {
+/** `anyHour` skips the wait for staff to be open. Only the demo simulator sets it. */
+export async function sendAutoTexts(ctx: Ctx, opts: { anyHour?: boolean } = {}) {
+  const anyHour = !!opts.anyHour;
   if (!inTextingHours(ctx.now())) return;
   await releaseDue(ctx); // first, so the first messages go before any reminder
   await askAboutVisits(ctx);
   await sendReminders(ctx);
   await followUpMissed(ctx);
-  await sendDayAfter(ctx);
-  await sendCheckIns(ctx, true);
-  await sendCheckIns(ctx);
+  await sendDayAfter(ctx, anyHour);
+  await sendCheckIns(ctx, anyHour, true);
+  await sendCheckIns(ctx, anyHour);
 }

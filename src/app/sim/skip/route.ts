@@ -40,7 +40,7 @@ export async function POST(req: Request) {
       await tx.execute(sql`update people set created_at = created_at - ${back}, activated_at = activated_at - ${back},
         last_check_in_at = last_check_in_at - ${back} where id = ${person.id}`);
     });
-    await runScheduled(getCtx());
+    await runScheduled(getCtx(), { anyHour: true }); // the demo does not wait for staff hours
     note = `Moved ${hours} hours ahead and ran the background jobs.`;
   }
   const q = new URLSearchParams({ phone, to, note });
