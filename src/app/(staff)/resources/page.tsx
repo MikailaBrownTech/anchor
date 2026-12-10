@@ -2,6 +2,7 @@ import { ExternalLink, Link2, Megaphone, Phone } from 'lucide-react';
 import { getCtx } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { BULLETIN_CATEGORIES, LIMITS, bulletinUrl, staffBulletin } from '@/server/bulletin';
+import { COUNTY_GROUPS } from '@/lib/county-resources';
 import { fmtDate } from '@/lib/time';
 import { fmtPhone } from '@/lib/phone';
 import { addBulletin, removeBulletin } from '../actions';
@@ -123,6 +124,18 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
           ))}
         </div>
         <div className="stack">
+          {COUNTY_GROUPS.map((g) => (
+            <Panel key={g.title} icon={Phone} title={`Cuyahoga: ${g.title}`}>
+              <ul className="links">
+                {g.items.map((p) => (
+                  <li key={p.name}>
+                    <a href={`tel:${p.phone.replace(/\D/g, '')}`}><b>{p.name}</b> <span>{p.phone}</span></a>
+                    <span className="muted">{p.note}</span>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          ))}
           <Panel icon={Phone} title="Phone numbers">
             <ul className="links">
               {PHONES.map((p) => (

@@ -2,6 +2,7 @@
 import { notFound } from 'next/navigation';
 import { fmtPhone } from '@/lib/phone';
 import { fmtDate } from '@/lib/time';
+import { COUNTY_GROUPS } from '@/lib/county-resources';
 import { BULLETIN_CATEGORIES, publicBulletin, readBulletinToken } from '@/server/bulletin';
 import { getCtx } from '@/server/runtime';
 
@@ -26,6 +27,7 @@ export default async function BulletinPage({ params }: { params: Promise<{ token
         <h2>Need help right now?</h2>
         <p>No place to sleep, no food, or no way to get there? Call <a href="tel:211"><b>211</b></a> any hour.</p>
       </div>
+      {cats.length > 0 && <h2>Posted by our team</h2>}
       {items.length === 0 && <p>Nothing is posted yet. Call <a href="tel:211"><b>211</b></a> for help near you.</p>}
       {cats.map((c) => (
         <section key={c}>
@@ -39,6 +41,20 @@ export default async function BulletinPage({ params }: { params: Promise<{ token
               {i.expiresOn && <p style={{ margin: '4px 0' }}>Until {fmtDate(i.expiresOn)}</p>}
               {i.phone && <a className="btn wide" href={`tel:${i.phone}`}>Call {fmtPhone(i.phone) || i.phone}</a>}
               {i.url && <p style={{ margin: '8px 0 0' }}><a href={i.url} rel="noopener noreferrer">More information</a></p>}
+            </div>
+          ))}
+        </section>
+      ))}
+      <h2>Cuyahoga County, any time</h2>
+      <p>Hours can change, so call before you go.</p>
+      {COUNTY_GROUPS.map((g) => (
+        <section key={g.title}>
+          <h3>{g.title}</h3>
+          {g.items.map((i) => (
+            <div className="card" key={i.name}>
+              <p style={{ margin: '0 0 4px' }}><b>{i.name}</b></p>
+              <p style={{ margin: '4px 0' }}>{i.note}</p>
+              <a className="btn wide" href={`tel:${i.phone.replace(/\D/g, '')}`}>Call {i.phone}</a>
             </div>
           ))}
         </section>
