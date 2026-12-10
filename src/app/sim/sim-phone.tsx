@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 
 export type PhoneMsg = { id: number; out: boolean; body: string; status: string; at: string };
 
@@ -20,8 +21,34 @@ const stampOf = (d: string, today: string) => {
 export function IPhone({ phone, to, name, msgs }: { phone: string; to: string; name: string; msgs: PhoneMsg[] }) {
   const [body, setBody] = useState('');
   const thread = useRef<HTMLDivElement>(null);
+  const [posting, setPosting] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const router = useRouter();
+  const busy = posting !== '' || refreshing;
   const empty = body.trim() === '';
-  useEffect(() => { const el = thread.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length]);
+
+  // Sends in the background and redraws only what changed, so the phone never blinks or reloads.
+  async function send(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (empty || busy) return;
+    const data = new FormData(e.currentTarget);
+    const text = body;
+    setPosting(text);
+    setBody('');
+    setFailed(false);
+    try {
+      // The route answers with a redirect for browsers without script; there is no need to follow it here.
+      const res = await fetch('/sim/send', { method: 'POST', body: data, redirect: 'manual' });
+      if (res.type !== 'opaqueredirect' && !res.ok) throw new Error(String(res.status));
+      startRefresh(() => { router.refresh(); setPosting(''); });
+    } catch {
+      setPosting('');
+      setBody(text);
+      setFailed(true);
+    }
+  }
+  useEffect(() => { const el = thread.current; if (el) el.scrollTop = el.scrollHeight; }, [msgs.length, posting, failed]);
   const today = dayKey(new Date().toISOString());
   const lastMine = [...msgs].reverse().find((m) => !m.out)?.id;
 
@@ -54,7 +81,7 @@ export function IPhone({ phone, to, name, msgs }: { phone: string; to: string; n
         </div>
 
         <div className="thread" ref={thread}>
-          {msgs.length === 0 && <div className="empty">No texts yet. Try the START button below.</div>}
+          {msgs.length === 0 && !posting && <div className="empty">No texts yet. Try the START button below.</div>}
           {msgs.map((m, i) => {
             const prev = msgs[i - 1];
             const next = msgs[i + 1];
@@ -72,12 +99,14 @@ export function IPhone({ phone, to, name, msgs }: { phone: string; to: string; n
               </div>
             );
           })}
+          {posting && <div className="row me gap"><div className="b me tail">{posting}</div></div>}
+          {failed && <div className="receipt bad">Not sent. Try again.</div>}
         </div>
 
         <div className="chips">
           {QUICK.map((w) => <button key={w} type="button" onClick={() => setBody(w)}>{w}</button>)}
         </div>
-        <form method="post" action="/sim/send" className="compose">
+        <form method="post" action="/sim/send" onSubmit={send} className="compose">
           <input type="hidden" name="phone" value={phone} />
           <input type="hidden" name="to" value={to} />
           <span className="plus" aria-hidden>
@@ -85,7 +114,7 @@ export function IPhone({ phone, to, name, msgs }: { phone: string; to: string; n
           </span>
           <span className="field">
             <input name="body" value={body} onChange={(e) => setBody(e.target.value)} placeholder="Text Message" autoComplete="off" aria-label="Message" />
-            <button className="send" disabled={empty} aria-label="Send">
+            <button className="send" disabled={empty || busy} aria-label="Send">
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M7 13V2M2.500 6.500 7 2l4.500 4.500" /></svg>
             </button>
           </span>
