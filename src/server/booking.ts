@@ -2,7 +2,7 @@
 // staffed hours, in fixed-length slots, limited by how many case workers can take a slot at once.
 import { and, eq, gte, lte } from 'drizzle-orm';
 import * as s from '@/db/schema';
-import { nextWindow } from '@/lib/hours';
+import { isWeekend, nextWindow } from '@/lib/hours';
 import { localDateKey } from '@/lib/time';
 import type { Ctx } from './ctx';
 
@@ -43,6 +43,7 @@ export async function openSlots(ctx: Ctx, org: Org, count = 3): Promise<Date[]> 
     const w = nextWindow(org.hours, t);
     if (!w || w.start.getTime() > horizon) break;
     t = new Date(w.end.getTime()); // the next loop finds the following window
+    if (isWeekend(w.start)) continue; // never offer a weekend, whatever the hours say
     const day = localDateKey(w.start);
     if (days.has(day)) continue;
     const from = Math.max(w.start.getTime(), earliest);

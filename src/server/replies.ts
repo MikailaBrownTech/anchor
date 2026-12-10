@@ -8,14 +8,15 @@ import type { Message } from './templates';
 import { addNote } from './notes';
 import { audit, claimAlert, getAlert, setAlertDue, UserError, type Staff } from './staff';
 import { localDateKey } from '@/lib/time';
+import { bulletinUrl } from './bulletin';
 
 export const REPLY_KEYS = ['help', 'ride', 'no', 'good', 'thanks', 'tried_reaching', 'confirmed', 'unclear_again'] as const;
 export type ReplyKey = (typeof REPLY_KEYS)[number];
 export const isReplyKey = (k: string): k is ReplyKey => (REPLY_KEYS as readonly string[]).includes(k);
 
-function messageFor(key: ReplyKey, contact: string, phone: string | null): Message {
+function messageFor(key: ReplyKey, contact: string, phone: string | null, resourcesLink: string): Message {
   switch (key) {
-    case 'help': return T.help(contact, phone);
+    case 'help': return T.help(contact, phone, resourcesLink);
     case 'ride': return T.ride(contact);
     case 'no': return T.no(contact, phone);
     case 'good': return T.good();
@@ -34,7 +35,7 @@ export async function sendApprovedReply(ctx: Ctx, staff: Staff, alertId: number,
   const [org] = await ctx.db.select().from(s.orgs).where(eq(s.orgs.id, row.person.orgId));
   // Doing the work makes it yours, as it does with the one-tap buttons.
   if (row.alert.status === 'open') await claimAlert(ctx, staff, alertId);
-  const sent = await sendText(ctx, row.person, 'other', messageFor(key, contactLine(org, ctx.now()), org?.helpPhone ?? null));
+  const sent = await sendText(ctx, row.person, 'other', messageFor(key, contactLine(org, ctx.now()), org?.helpPhone ?? null, bulletinUrl(ctx, row.person.orgId)));
   await audit(ctx, staff, 'alert.reply', row.person.id, `alert ${alertId}: ${key}`);
   return sent && sent.status !== 'failed' ? 'The reply was sent.' : 'No message was sent. They may have stopped, paused or chosen calls only, so contact them another way.';
 }

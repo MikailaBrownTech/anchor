@@ -64,7 +64,7 @@ export const T = {
   missedFollowUp: (when: string) => msg('missed_follow_up', { when }),
   notAttended: (contact: string) => msg('not_attended', { contact_line: contact }),
   no: (contact: string, phone: string | null) => msg('no', { contact_line: contact, call_phone: phone ? `Or call ${phone}. ` : '' }),
-  help: (contact: string, phone: string | null) => msg('help', { contact_line: contact, call_phone: phone ? `Call ${phone}. ` : '' }),
+  help: (contact: string, phone: string | null, link = '') => msg('help', { contact_line: contact, call_phone: phone ? `Call ${phone}. ` : '', resources_line: link ? `Local resources: ${link} ` : '' }),
   ride: (contact: string) => msg('ride', { contact_line: contact }),
   good: () => msg('good'),
   // Words outside the approved list. Never echo what the person typed back to them.
@@ -592,7 +592,7 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
       return void (await sendText(ctx, person, 'other', T.no(contact, helpPhone)));
     case 'HELP':
       await createAlert(ctx, person, 'help', 'Person replied HELP. Follow up today.');
-      return void (await sendText(ctx, person, 'other', T.help(contact, helpPhone), asked));
+      return void (await sendText(ctx, person, 'other', T.help(contact, helpPhone, bulletinUrl(ctx, person.orgId)), asked));
     case 'CALL ME': case 'CALLME':
       await createAlert(ctx, person, 'help', 'Person asked for a call.');
       return void (await sendText(ctx, person, 'other', T.help(contact, helpPhone), asked));

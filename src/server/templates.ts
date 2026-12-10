@@ -58,7 +58,7 @@ export const LIBRARY = {
   missed_follow_up: entry('After a missed visit: set a new time', 'We missed you at your visit on {when}. It happens. Reply PHONE for a call to set a new time, or VISIT to come in. Reply RIDE if you need a ride, or HELP to talk to a person. {emergency}'),
   confirmed: entry('Reply to YES', 'Thanks. See you then. Reply HELP if that changes.'),
   no: entry('Reply to NO', 'OK. {contact_line} {call_phone}{crisis_full}'),
-  help: entry('Reply to HELP', 'We got your message. {contact_line} {call_phone}{crisis_full}'),
+  help: entry('Reply to HELP', 'We got your message. {contact_line} {call_phone}{resources_line}{crisis_full}'),
   ride: entry('Reply to RIDE', 'Got it. {contact_line} {emergency}'),
   good: entry('Reply to check-in 1', 'Glad to hear it. Reply HELP any time.'),
   thanks: entry('Reply to thanks', 'You are welcome. Reply HELP any time to talk to a person.'),

@@ -15,3 +15,12 @@ describe('time until a visit', () => {
   });
   it('puts the wait after the time', () => expect(whenWithin(at(2 * 24 * 60), now)).toMatch(/\(in 2 days\)$/));
 });
+
+describe('weekends', () => {
+  it('knows Saturday and Sunday in Cleveland', async () => {
+    const { isWeekend } = await import('@/lib/hours');
+    expect(isWeekend(new Date('2026-11-21T17:00:00Z'))).toBe(true); // Sat
+    expect(isWeekend(new Date('2026-11-22T17:00:00Z'))).toBe(true); // Sun
+    expect(isWeekend(new Date('2026-11-23T17:00:00Z'))).toBe(false); // Mon
+  });
+});

@@ -36,7 +36,7 @@ async function setup() {
 const say = async (t: TC, body: string, from = PHONE) => handleInbound(t.ctx, from, ORG_NUMBER, body);
 const last = (t: TC, to = PHONE) => t.sms.sent.filter((m) => m.to === to).at(-1)?.body;
 const rows = (t: TC) => t.ctx.db.select().from(s.people);
-const GOOD_HELP = 'We heard you. {contact_line} {call_phone}{crisis_full}';
+const GOOD_HELP = 'We heard you. {contact_line} {call_phone}{resources_line}{crisis_full}';
 
 describe('message wording: checks (FR-36, FR-37)', () => {
   it('every built-in message passes its own checks', () => {

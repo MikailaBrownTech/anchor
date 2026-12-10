@@ -1,0 +1,55 @@
+/* The public resources page: phone first, no script, large tap targets, one calm color. */
+.bb { --ink: #12212e; --soft: #5b6b78; --line: #dde5ea; --navy: #12212e; --teal: #0e6b6b; --tint: #eef6f6; --sand: #f6f3ee;
+  max-width: 640px; margin: 0 auto; color: var(--ink); line-height: 1.45; }
+.bb * { box-sizing: border-box; }
+.bb a { color: inherit; }
+.bb-head { padding: 8px 0 18px; }
+.bb-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .02em; color: var(--teal); font-size: .95rem; }
+.bb-brand svg { width: 20px; height: 20px; }
+.bb-head h1 { font-size: 2rem; line-height: 1.12; margin: 10px 0 6px; letter-spacing: -.015em; }
+.bb-head p { margin: 0; color: var(--soft); font-size: 1.02rem; }
+
+.bb-urgent { background: var(--navy); color: #fff; border-radius: 18px; padding: 20px 18px 18px; box-shadow: 0 10px 30px -14px rgba(18,33,46,.6); }
+.bb-urgent h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.bb-urgent p { margin: 0 0 14px; color: #c5d3dc; font-size: .98rem; }
+.bb-urgent .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.bb-call { display: flex; flex-direction: column; gap: 2px; text-decoration: none; background: #fff; color: var(--navy) !important; border-radius: 14px; padding: 12px 14px; min-height: 64px; }
+.bb-call small { color: var(--soft); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.bb-call b { font-size: 1.12rem; display: flex; align-items: center; gap: 6px; }
+.bb-call b svg { width: 16px; height: 16px; color: var(--teal); }
+.bb-call:active { transform: translateY(1px); }
+
+.bb-jump { display: flex; gap: 8px; overflow-x: auto; padding: 18px 2px 6px; scrollbar-width: none; }
+.bb-jump::-webkit-scrollbar { display: none; }
+.bb-jump a { flex: none; text-decoration: none; background: var(--tint); color: var(--teal) !important; font-weight: 600; font-size: .92rem; padding: 8px 14px; border-radius: 999px; }
+
+.bb h2.bb-title { font-size: 1.15rem; margin: 30px 0 4px; display: flex; align-items: center; gap: 10px; letter-spacing: -.01em; }
+.bb h2.bb-title .ico { width: 34px; height: 34px; border-radius: 10px; background: var(--tint); color: var(--teal); display: grid; place-items: center; flex: none; }
+.bb h2.bb-title .ico svg { width: 18px; height: 18px; }
+.bb .bb-sub { margin: 0 0 10px; color: var(--soft); font-size: .95rem; }
+.bb-section-label { font-size: .78rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--soft); margin: 34px 0 -8px; }
+
+.bb-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-top: 10px; box-shadow: 0 1px 2px rgba(18,33,46,.04); }
+.bb-card h3 { margin: 0 0 4px; font-size: 1.08rem; letter-spacing: -.005em; }
+.bb-card p { margin: 4px 0 0; }
+.bb-meta { display: grid; gap: 6px; margin-top: 10px; color: var(--soft); font-size: .95rem; }
+.bb-meta div { display: flex; gap: 8px; align-items: flex-start; }
+.bb-meta svg { width: 16px; height: 16px; margin-top: 3px; flex: none; color: var(--teal); }
+.bb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.bb-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; font-weight: 700; font-size: 1rem; min-height: 46px; padding: 0 18px; border-radius: 12px; border: 1.5px solid var(--navy); background: var(--navy); color: #fff !important; }
+.bb-btn.alt { background: #fff; color: var(--navy) !important; }
+.bb-btn svg { width: 17px; height: 17px; }
+.bb-tag { display: inline-block; font-size: .75rem; font-weight: 700; color: var(--teal); background: var(--tint); border-radius: 6px; padding: 2px 8px; margin-bottom: 8px; }
+
+.bb-list { background: #fff; border: 1px solid var(--line); border-radius: 16px; margin-top: 10px; overflow: hidden; }
+.bb-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--line); }
+.bb-row:first-child { border-top: 0; }
+.bb-row .txt { flex: 1; min-width: 0; }
+.bb-row .txt b { display: block; }
+.bb-row .txt span { display: block; color: var(--soft); font-size: .92rem; margin-top: 2px; }
+.bb-row .bb-btn { min-height: 42px; padding: 0 14px; font-size: .95rem; flex: none; }
+@media (max-width: 420px) { .bb-row { flex-wrap: wrap; } .bb-row .bb-btn { width: 100%; } .bb-head h1 { font-size: 1.7rem; } }
+
+.bb-empty { background: var(--sand); border-radius: 16px; padding: 16px; margin-top: 14px; color: var(--soft); }
+.bb-foot { margin: 34px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--soft); font-size: .92rem; }
+.bb-foot .bb-btn { width: 100%; margin-bottom: 12px; }

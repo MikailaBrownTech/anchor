@@ -50,6 +50,8 @@ async function main() {
   const dayAt = (days: number, utcHour = 15) => {
     const d = new Date(now + days * DAY);
     d.setUTCHours(utcHour, 0, 0, 0);
+    // Visits never fall on a weekend: past ones move earlier, coming ones later.
+    while ([0, 6].includes(d.getUTCDay())) d.setTime(d.getTime() + (days < 0 ? -DAY : DAY));
     return d;
   };
 

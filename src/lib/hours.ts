@@ -62,6 +62,9 @@ export function nextWindow(hours: Hours, now: Date): Window | null {
   return null;
 }
 
+/** Saturday or Sunday in Cleveland. No visit or call is ever offered on one. */
+export const isWeekend = (d: Date) => [0, 6].includes(localParts(d).dow);
+
 export const isOpen = (hours: Hours, now: Date) => nextWindow(hours, now)?.openNow ?? false;
 
 /** Milliseconds between two moments that fall inside staffed hours. */
