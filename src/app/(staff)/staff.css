@@ -399,3 +399,6 @@ body.demo-on .app .content { padding-bottom: 200px; }
 .app .sorthead { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
 .app .sorthead:hover, .app th[aria-sort="ascending"] .sorthead, .app th[aria-sort="descending"] .sorthead { color: var(--ink, #14202b); }
 .app .sorthead:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; border-radius: 4px; }
+.app .cal-chip.newbie { background: #fff3d6; color: #6a4200; border-left-color: #e8a317; font-weight: 750; box-shadow: 0 0 0 1px #f2c35c; }
+.app .agenda li.newbie { background: #fffaf0; box-shadow: inset 3px 0 0 #e8a317; padding-left: 10px; }
+.app .tag.newbie { background: #fff3d6; color: #6a4200; border: 1px solid #f2c35c; font-weight: 700; }

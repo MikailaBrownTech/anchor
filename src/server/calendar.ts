@@ -10,7 +10,13 @@ const DAY = 86_400_000;
 const noon = (key: string) => new Date(`${key}T12:00:00Z`);
 const keyOf = (d: Date) => d.toISOString().slice(0, 10);
 
-export type CalendarDay = { key: string; label: string; today: boolean; visits: { visit: typeof s.appointments.$inferSelect; personName: string }[] };
+export type CalendarDay = { key: string; label: string; today: boolean; visits: { visit: typeof s.appointments.$inferSelect; personName: string; newEnrollee: boolean }[] };
+
+/** Joined within the last two weeks. Their visits are marked on the calendar so the first ones are not missed. */
+const NEW_FOR = 14 * DAY;
+
+const withNew = (ctx: Ctx) => ({ visit, personName, joined }: { visit: typeof s.appointments.$inferSelect; personName: string; joined: Date }) =>
+  ({ visit, personName, newEnrollee: ctx.now().getTime() - joined.getTime() <= NEW_FOR });
 
 /** Monday to Sunday, `offset` weeks from this one. */
 export async function weekOfVisits(ctx: Ctx, staff: Staff, offset = 0) {
@@ -21,7 +27,7 @@ export async function weekOfVisits(ctx: Ctx, staff: Staff, offset = 0) {
   // Wide on both sides, then sorted into Cleveland days below, so the time zone never drops a visit.
   const from = new Date(monday.getTime() - DAY);
   const to = new Date(monday.getTime() + 8 * DAY);
-  const rows = await ctx.db.select({ visit: s.appointments, personName: s.people.name }).from(s.appointments)
+  const rows = await ctx.db.select({ visit: s.appointments, personName: s.people.name, joined: s.people.createdAt }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
     .where(and(eq(s.people.orgId, staff.orgId), ne(s.appointments.status, 'cancelled'), notInArray(s.people.status, s.GONE_STATUSES),
       gte(s.appointments.startsAt, from), lt(s.appointments.startsAt, to)))
@@ -30,7 +36,7 @@ export async function weekOfVisits(ctx: Ctx, staff: Staff, offset = 0) {
     key,
     label: new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' }).format(noon(key)),
     today: key === todayKey,
-    visits: rows.filter((r) => localDateKey(r.visit.startsAt) === key),
+    visits: rows.filter((r) => localDateKey(r.visit.startsAt) === key).map(withNew(ctx)),
   }));
   return { days, first: keys[0], last: keys[6] };
 }
@@ -48,7 +54,7 @@ export async function monthGrid(ctx: Ctx, staff: Staff, month: string | undefine
   const weeks = Math.ceil(((last.getTime() - start.getTime()) / DAY + 1) / 7);
   const from = new Date(start.getTime() - DAY);
   const to = new Date(start.getTime() + (weeks * 7 + 1) * DAY);
-  const rows = await ctx.db.select({ visit: s.appointments, personName: s.people.name }).from(s.appointments)
+  const rows = await ctx.db.select({ visit: s.appointments, personName: s.people.name, joined: s.people.createdAt }).from(s.appointments)
     .innerJoin(s.people, eq(s.people.id, s.appointments.personId))
     .where(and(eq(s.people.orgId, staff.orgId), ne(s.appointments.status, 'cancelled'), notInArray(s.people.status, s.GONE_STATUSES),
       gte(s.appointments.startsAt, from), lt(s.appointments.startsAt, to)))
@@ -61,7 +67,7 @@ export async function monthGrid(ctx: Ctx, staff: Staff, month: string | undefine
   const days: MonthDay[][] = Array.from({ length: weeks }, (_, w) => Array.from({ length: 7 }, (_, d) => {
     const date = new Date(start.getTime() + (w * 7 + d) * DAY);
     const k = keyOf(date);
-    return { key: k, label: String(date.getUTCDate()), today: k === todayKey, inMonth: k.slice(0, 7) === key, visits: byDay.get(k) ?? [] };
+    return { key: k, label: String(date.getUTCDate()), today: k === todayKey, inMonth: k.slice(0, 7) === key, visits: (byDay.get(k) ?? []).map(withNew(ctx)) };
   }));
   const shift = (n: number) => keyOf(new Date(Date.UTC(y, m - 1 + n, 1, 12))).slice(0, 7);
   const title = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' }).format(first);

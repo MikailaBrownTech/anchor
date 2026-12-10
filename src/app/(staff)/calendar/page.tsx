@@ -13,7 +13,8 @@ export const maxDuration = 30;
 
 type Visit = CalendarDay['visits'][number];
 const chipClass = (v: Visit) =>
-  `cal-chip ${v.visit.status === 'kept' ? 'kept' : v.visit.status === 'missed' ? 'missed' : v.visit.kind === 'contact' ? 'contact' : ''}`;
+  `cal-chip ${v.visit.status === 'kept' ? 'kept' : v.visit.status === 'missed' ? 'missed' : v.newEnrollee ? 'newbie' : v.visit.kind === 'contact' ? 'contact' : ''}`;
+const star = (v: Visit) => (v.newEnrollee && v.visit.status === 'scheduled' ? '★ ' : '');
 const first = (name: string) => name.split(' ')[0];
 const what = (v: Visit) => (v.visit.place === PHONE_PLACE ? 'Phone call' : v.visit.type);
 const HOURS = Array.from({ length: 11 }, (_, i) => i + 8); // 8 AM to 6 PM
@@ -22,7 +23,7 @@ function Legend() {
   return (
     <p className="cal-legend muted">
       <span className="cal-chip">Treatment visit</span> <span className="cal-chip contact">With a case manager</span>{' '}
-      <span className="cal-chip kept">Kept</span> <span className="cal-chip missed">Missed</span>
+      <span className="cal-chip kept">Kept</span> <span className="cal-chip missed">Missed</span> <span className="cal-chip newbie">★ New enrollee (joined in the last 2 weeks)</span>
     </p>
   );
 }
@@ -72,8 +73,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                   return (
                     <div key={d.key} className={`cal-slot ${d.today ? 'today' : ''}`}>
                       {here.map((v) => (
-                        <Link key={v.visit.id} className={chipClass(v)} href={`/people/${v.visit.personId}?tab=visits`} title={`${v.personName}, ${what(v)}`}>
-                          {fmtTime(v.visit.startsAt)} {first(v.personName)}
+                        <Link key={v.visit.id} className={chipClass(v)} href={`/people/${v.visit.personId}?tab=visits`} title={`${v.personName}, ${what(v)}${v.newEnrollee ? ', new enrollee' : ''}`}>
+                          {star(v)}{fmtTime(v.visit.startsAt)} {first(v.personName)}
                         </Link>
                       ))}
                     </div>
@@ -114,7 +115,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
               <Link className="cal-num" href={`/calendar?month=${grid.key}&day=${d.key}`} aria-label={`${d.key}, ${d.visits.length} visits`}>{d.label}</Link>
               {d.visits.slice(0, 3).map((v) => (
                 <Link key={v.visit.id} className={chipClass(v)} href={`/people/${v.visit.personId}?tab=visits`} title={`${v.personName}, ${what(v)}`}>
-                  {fmtTime(v.visit.startsAt).replace(' ', '').toLowerCase()} {first(v.personName)}
+                  {star(v)}{fmtTime(v.visit.startsAt).replace(' ', '').toLowerCase()} {first(v.personName)}
                 </Link>
               ))}
               {d.visits.length > 3 && <Link className="cal-more" href={`/calendar?month=${grid.key}&day=${d.key}`}>+{d.visits.length - 3} more</Link>}
@@ -128,10 +129,11 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
             {chosen.visits.length === 0 && <p className="muted">Nothing booked.</p>}
             <ul className="agenda">
               {chosen.visits.map((v) => (
-                <li key={v.visit.id}>
+                <li key={v.visit.id} className={v.newEnrollee && v.visit.status === 'scheduled' ? 'newbie' : undefined}>
                   <time>{fmtTime(v.visit.startsAt)}</time>
                   <Link href={`/people/${v.visit.personId}?tab=visits`}>{v.personName}</Link>
                   <span className="muted">{what(v)}{v.visit.kind === 'contact' ? ' · with a case manager' : v.visit.provider ? ` · ${v.visit.provider}` : ''}</span>
+                  {v.newEnrollee && v.visit.status === 'scheduled' && <span className="tag newbie">★ New enrollee</span>}
                   {v.visit.status !== 'scheduled' && <span className={`tag ${v.visit.status === 'kept' ? 'good' : 'hot'}`}>{cap(v.visit.status)}</span>}
                 </li>
               ))}
