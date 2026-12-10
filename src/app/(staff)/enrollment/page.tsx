@@ -35,21 +35,25 @@ export default async function EnrollmentPage() {
         <FilterList
           label="Search by name, phone or email"
           empty="No one is waiting."
-          filters={[{ id: 'booked', label: 'Booked' }, { id: 'choosing', label: 'Choosing a time' }, { id: 'not started', label: 'No time chosen' }, { id: 'has not said YES', label: 'Has not said YES' }]}
-          columns={['Person', 'Case manager', 'Contact', 'Asked for', 'When', 'Status', '']}
-          items={waiting.map((w) => ({
+          filters={[{ id: 'new', label: 'Joined in the last 2 days' }, { id: 'booked', label: 'Booked' }, { id: 'choosing', label: 'Choosing a time' }, { id: 'not started', label: 'No time chosen' }, { id: 'has not said YES', label: 'Has not said YES' }]}
+          columns={['Person', 'Joined', 'Case manager', 'Contact', 'Asked for', 'When', 'Status', '']}
+          items={waiting.map((w) => {
+          const fresh = ctx.now().getTime() - w.person.createdAt.getTime() <= 2 * 86_400_000;
+          return {
             id: w.person.id,
             search: `${w.person.name} ${w.person.phone ?? ''} ${w.person.email ?? ''}`,
-            sort: { Person: w.person.name, 'Case manager': w.person.caseManagerId ? names.get(w.person.caseManagerId) ?? '' : '', 'Asked for': w.wants ?? '', When: w.contactAt?.getTime(), Status: stageText(w) },
-            tags: [w.stage],
+            sort: { Person: w.person.name, Joined: w.person.createdAt.getTime(), 'Case manager': w.person.caseManagerId ? names.get(w.person.caseManagerId) ?? '' : '', 'Asked for': w.wants ?? '', When: w.contactAt?.getTime(), Status: stageText(w) },
+            tags: [w.stage, ...(fresh ? ['new'] : [])],
             node: (
-              <tr>
+              <tr className={fresh ? 'newrow' : undefined}>
                 <td>
                   <span className="row" style={{ justifyContent: 'flex-start', flexWrap: 'nowrap' }}>
                     <Avatar name={w.person.name} />
                     <Link href={`/people/${w.person.id}`}>{w.person.name}</Link>
+                    {fresh && <span className="tag newbie">★ New</span>}
                   </span>
                 </td>
+                <td>{fmtWhen(w.person.createdAt)}</td>
                 <td>{w.person.caseManagerId ? names.get(w.person.caseManagerId) ?? '' : <span className="muted">Not assigned</span>}</td>
                 <td>{w.person.phone ? fmtPhone(w.person.phone) : w.person.email ?? <span className="muted">None</span>}</td>
                 <td>{w.wants === 'phone' ? 'Phone call' : w.wants === 'visit' ? 'Visit' : <span className="muted">Not chosen</span>}</td>
@@ -58,7 +62,8 @@ export default async function EnrollmentPage() {
                 <td><Link className="btn small" href={`/people/${w.person.id}?tab=visits`}>Book visit</Link></td>
               </tr>
             ),
-          }))}
+          };
+          })}
         />
       </Panel>
     </>

@@ -402,3 +402,5 @@ body.demo-on .app .content { padding-bottom: 200px; }
 .app .cal-chip.newbie { background: #fff3d6; color: #6a4200; border-left-color: #e8a317; font-weight: 750; box-shadow: 0 0 0 1px #f2c35c; }
 .app .agenda li.newbie { background: #fffaf0; box-shadow: inset 3px 0 0 #e8a317; padding-left: 10px; }
 .app .tag.newbie { background: #fff3d6; color: #6a4200; border: 1px solid #f2c35c; font-weight: 700; }
+.app tr.newrow td { background: #fffaf0; }
+.app tr.newrow td:first-child { box-shadow: inset 3px 0 0 #e8a317; }

@@ -45,9 +45,8 @@ export async function awaitingEnrollment(ctx: Ctx, staff: Staff): Promise<Waitin
       stage: person.status === 'pending' ? 'has not said YES' : c ? 'booked' : choosing ? 'choosing' : 'not started',
     });
   }
-  const rank = { booked: 0, choosing: 1, 'not started': 2, 'has not said YES': 3 } as const;
-  return out.sort((a, b) =>
-    rank[a.stage] - rank[b.stage] || (a.contactAt?.getTime() ?? 0) - (b.contactAt?.getTime() ?? 0) || a.person.name.localeCompare(b.person.name));
+  // Newest first, so someone who just joined is at the top instead of buried by older people.
+  return out.sort((a, b) => b.person.createdAt.getTime() - a.person.createdAt.getTime() || b.person.id - a.person.id);
 }
 
 export const stageText = (w: Waiting) =>
