@@ -4,6 +4,14 @@ import { and, eq, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import type { Ctx } from './ctx';
 
+/** Case managers who can sign in. With none (a small team or a demo), program managers who can sign in take the work instead. */
+async function signedInTeam(ctx: Ctx, orgId: number) {
+  const pick = (role: 'case_manager' | 'program_manager') => ctx.db.select({ id: s.staff.id }).from(s.staff)
+    .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, role), isNotNull(s.staff.authUserId)));
+  const cms = await pick('case_manager');
+  return cms.length ? cms : pick('program_manager');
+}
+
 /** Work only a program manager can do. */
 const NOT_FOR_CASE_MANAGERS = new Set(['delete_request']);
 
@@ -13,8 +21,7 @@ const NOT_FOR_CASE_MANAGERS = new Set(['delete_request']);
  */
 export async function pickAssignee(ctx: Ctx, orgId: number, personId: number, kind: string): Promise<number | null> {
   if (NOT_FOR_CASE_MANAGERS.has(kind)) return null;
-  const team = await ctx.db.select({ id: s.staff.id }).from(s.staff)
-    .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, 'case_manager'), isNotNull(s.staff.authUserId)));
+  const team = await signedInTeam(ctx, orgId);
   if (!team.length) return null;
   // The person's own case manager takes their alerts, if that person can still sign in.
   const [person] = await ctx.db.select({ cm: s.people.caseManagerId }).from(s.people).where(eq(s.people.id, personId));
@@ -30,8 +37,7 @@ export async function pickAssignee(ctx: Ctx, orgId: number, personId: number, ki
 
 /** The signed-in case manager with the fewest people, or null if nobody can sign in yet. */
 export async function pickCaseManager(ctx: Ctx, orgId: number): Promise<number | null> {
-  const team = await ctx.db.select({ id: s.staff.id }).from(s.staff)
-    .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, 'case_manager'), isNotNull(s.staff.authUserId)));
+  const team = await signedInTeam(ctx, orgId);
   if (!team.length) return null;
   const people = await ctx.db.select({ cm: s.people.caseManagerId }).from(s.people)
     .where(and(eq(s.people.orgId, orgId), notInArray(s.people.status, s.GONE_STATUSES), isNotNull(s.people.caseManagerId)));
