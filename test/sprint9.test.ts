@@ -60,12 +60,11 @@ describe('weekly check-ins', () => {
     expect(x.checkIns()[0].body).toMatch(/Reply 1 if OK, 2 if it is hard, or 3.*911.*988/s);
   });
 
-  it('the first check-in comes two days after joining, once, and week one still follows', async () => {
+  it('the first check-in comes the day after joining, once, and week one still follows', async () => {
     const x = await setup();
-    x.goTo(on(11, 24, 14)); // day one: too early
-    await sendAutoTexts(x.t.ctx);
+    await sendAutoTexts(x.t.ctx); // same day: too early
     expect(x.checkIns()).toHaveLength(0);
-    x.goTo(on(11, 25, 14)); // day two
+    x.goTo(on(11, 24, 14)); // the next day
     await sendAutoTexts(x.t.ctx);
     await sendAutoTexts(x.t.ctx);
     expect(x.checkIns()).toHaveLength(1);
@@ -77,18 +76,6 @@ describe('weekly check-ins', () => {
     await sendAutoTexts(x.t.ctx);
     expect(x.checkIns()).toHaveLength(2);
     expect((await x.who()).checkInsSent).toBe(1);
-  });
-
-  it('the day after joining, one plain text about a bed, food and a ride goes out once, with no question', async () => {
-    const x = await setup();
-    await sendAutoTexts(x.t.ctx);
-    expect(x.texts().filter((b) => /^One day out/.test(b))).toHaveLength(0);
-    x.goTo(on(11, 24, 14));
-    await sendAutoTexts(x.t.ctx);
-    await sendAutoTexts(x.t.ctx);
-    const sent = x.texts().filter((b) => /^One day out/.test(b));
-    expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatch(/211.*just released.*RESOURCES/s);
   });
 
   it('the welcome text and the RESOURCES reply both name 211 for a bed or food', async () => {
@@ -106,8 +93,9 @@ describe('weekly check-ins', () => {
 
   it('a 2 after the day-two check-in raises the alert', async () => {
     const y = await setup();
-    y.goTo(on(11, 25, 14));
+    y.goTo(on(11, 24, 14));
     await sendAutoTexts(y.t.ctx);
+    expect(y.texts().at(-1)).toMatch(/How are you doing\? Reply 1 if okay, 2 if struggling, or 3 if you need help now/);
     await y.say('2');
     expect((await y.alerts()).map((a) => a.reason)).toEqual(['Person said they are struggling (check-in 2).']);
   });

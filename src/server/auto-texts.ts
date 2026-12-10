@@ -22,8 +22,7 @@ export const AUTO = {
   askAfterMs: 2 * HOUR, // how long after a visit starts to ask about it
   askWithinMs: DAY, // never ask about an older visit
   answerFirstMs: 2 * HOUR, // hold a reminder this long after asking
-  dayAfterDays: 1, // the day after joining: where to sleep and eat, with no question to answer
-  earlyCheckInDays: 2, // the first check-in comes two days after joining, when the first days are the hardest
+  earlyCheckInDays: 1, // the first check-in comes the day after joining (day two, counting the day they got out as day one)
   earlyCheckInWithinDays: 5, // and is skipped for anyone who joined longer ago than this
   checkInWeeks: 4, // then one a week for the first four weeks after joining
   followUpAfterMs: 18 * HOUR, // "we missed you" goes out the morning after a recorded missed visit
@@ -166,30 +165,8 @@ async function followUpMissed(ctx: Ctx) {
   }
 }
 
-/** The morning after joining: a plain text about a bed, food and a ride. Once per person (the sent text is the marker). */
-async function sendDayAfter(ctx: Ctx, anyHour: boolean) {
-  const now = ctx.now();
-  const due = await ctx.db.select({ person: s.people, hours: s.orgs.hours }).from(s.people)
-    .innerJoin(s.orgs, eq(s.orgs.id, s.people.orgId))
-    .where(and(eq(s.people.status, 'active'), eq(s.people.callsOnly, false), eq(s.people.releaseHold, false),
-      or(isNotNull(s.people.phone), isNotNull(s.people.email)),
-      lte(s.people.activatedAt, new Date(now.getTime() - AUTO.dayAfterDays * DAY)),
-      gt(s.people.activatedAt, new Date(now.getTime() - AUTO.earlyCheckInWithinDays * DAY))));
-  for (const { person, hours } of due) {
-    if (!anyHour && hours && !isOpen(hours, now)) continue;
-    const [already] = await ctx.db.select({ id: s.messages.id }).from(s.messages)
-      .where(and(eq(s.messages.personId, person.id), eq(s.messages.kind, 'dayafter'))).limit(1);
-    if (already) continue;
-    const [recent] = await ctx.db.select({ id: s.messages.id }).from(s.messages).where(and(
-      eq(s.messages.personId, person.id), eq(s.messages.direction, 'out'),
-      gt(s.messages.at, new Date(now.getTime() - AUTO.quietGapMs)))).limit(1);
-    if (recent) continue;
-    await sendText(ctx, person, 'dayafter', T.dayAfter());
-  }
-}
-
 /**
- * The first check-in goes out two days after someone joins, then one a week. Sent only while staff are open, so someone
+ * The first check-in goes out the day after someone joins, then one a week. Sent only while staff are open, so someone
  * who answers that they need help can be reached.
  */
 async function sendCheckIns(ctx: Ctx, anyHour: boolean, early = false) {
@@ -231,7 +208,6 @@ export async function sendAutoTexts(ctx: Ctx, opts: { anyHour?: boolean } = {}) 
   await askAboutVisits(ctx);
   await sendReminders(ctx);
   await followUpMissed(ctx);
-  await sendDayAfter(ctx, anyHour);
   await sendCheckIns(ctx, anyHour, true);
   await sendCheckIns(ctx, anyHour);
 }
