@@ -40,13 +40,33 @@ describe('enrollment by text (US-1, FR-1, FR-34)', () => {
     await seedOrg(ctx);
     await text(ctx, '2165550999', 'START');
     await text(ctx, '2165550999', 'YES');
+    await text(ctx, '2165550999', 'Jordan Smith');
     await text(ctx, '2165550999', '1'); // only me
     const texts = sentTo(sms, '2165550999');
-    expect(texts).toHaveLength(4); // consent request, shared-phone question, welcome, booking question
-    expect(texts[2]).toMatch(/You are signed up\./);
-    expect(texts[2]).toMatch(/http:\/\/test\.local\/p\//);
-    expect(texts[3]).toBe('Next step: talk with our team. Reply PHONE for a phone call, or VISIT to come in. Reply HELP to talk to a person.');
+    expect(texts).toHaveLength(5); // consent request, name question, shared-phone question, welcome, booking question
+    expect(texts[1]).toMatch(/first and last name/);
+    expect(texts[3]).toMatch(/You are signed up\./);
+    expect(texts[3]).toMatch(/http:\/\/test\.local\/p\//);
+    expect(texts[4]).toBe('Next step: talk with our team. Reply PHONE for a phone call, or VISIT to come in. Reply HELP to talk to a person.');
     expect(await alertsOf(ctx)).toEqual([]); // not an alert: the person is mid-booking
+  });
+
+  it('after YES the person is asked for their first and last name, which replaces the placeholder and gets a case manager', async () => {
+    const { ctx, sms } = makeTestCtx(tdb.db);
+    const { org } = await seedOrg(ctx);
+    const [cm] = await ctx.db.insert(s.staff).values({ orgId: org.id, name: 'Darius', role: 'case_manager', email: 'darius@x.test', authUserId: 'auth-darius' }).returning();
+    await text(ctx, '2165550999', 'START');
+    await text(ctx, '2165550999', 'YES');
+    const [before] = await ctx.db.select().from(s.people).where(eq(s.people.phone, '2165550999'));
+    expect(before.name).toMatch(/^Self-enrolled/);
+    expect(before.caseManagerId).toBe(cm.id);
+    await text(ctx, '2165550999', 'lucas');
+    expect(sentTo(sms, '2165550999').at(-1)).toMatch(/first and last name, like/); // one word: asked once more
+    await text(ctx, '2165550999', 'lucas   brown');
+    const [after] = await ctx.db.select().from(s.people).where(eq(s.people.phone, '2165550999'));
+    expect(after.name).toBe('Lucas Brown');
+    expect(after.chatState).toBe('awaiting_shared');
+    expect(sentTo(sms, '2165550999').at(-1)).toMatch(/do other people use this phone/);
   });
 
   it('after YES with a visit already booked, the welcome points to the next text and no alert is made', async () => {
@@ -230,6 +250,7 @@ describe('repeated START does not keep re-sending messages', () => {
     await seedOrg(ctx);
     await text(ctx, N, 'START');
     await text(ctx, N, 'YES');
+    await text(ctx, N, 'Jordan Smith');
     await text(ctx, N, '1'); // consent, shared-phone question, welcome, "Next step: talk with a case manager"
     const before = count(sms);
     await text(ctx, N, 'START');

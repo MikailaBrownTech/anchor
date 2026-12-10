@@ -62,10 +62,10 @@ export const people = pgTable(
     deletionRequestedAt: timestamp('deletion_requested_at', { withTimezone: true }), // remove within 30 days
     anonymizedAt: timestamp('anonymized_at', { withTimezone: true }), // personal data removed; only counts remain
     // Where the person is in a text conversation that needs more than one reply:
-    // null, 'awaiting_shared', 'awaiting_contact_pref' (sign-up questions), 'awaiting_mode' or 'awaiting_slot' (booking),
+    // null, 'awaiting_name', 'awaiting_shared', 'awaiting_contact_pref' (sign-up questions), 'awaiting_mode' or 'awaiting_slot' (booking),
     // or 'awaiting_attendance' (asked whether they made it to a visit).
     chatState: text('chat_state'),
-    chatData: jsonb('chat_data').$type<{ mode?: 'phone' | 'visit'; slots?: string[]; visitId?: number }>(),
+    chatData: jsonb('chat_data').$type<{ mode?: 'phone' | 'visit'; slots?: string[]; visitId?: number; nameTries?: number }>(),
     createdAt: at('created_at'),
     activatedAt: timestamp('activated_at', { withTimezone: true }),
     // The case manager responsible for this person. Set automatically (whoever has the fewest people) and changeable by a program manager.

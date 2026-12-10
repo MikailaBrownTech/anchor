@@ -3,7 +3,7 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, or } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { isOpen } from '@/lib/hours';
-import { fmtWhen, localDateKey, localHour } from '@/lib/time';
+import { fmtWhen, localDateKey, localHour, whenWithin } from '@/lib/time';
 import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
 import { sendText, T } from './messaging';
@@ -84,7 +84,7 @@ async function sendReminders(ctx: Ctx) {
     if (person.chatState === 'awaiting_attendance') {
       await ctx.db.update(s.people).set({ chatState: null, chatData: null }).where(eq(s.people.id, person.id));
     }
-    const when = fmtWhen(visit.startsAt);
+    const when = whenWithin(visit.startsAt, now);
     // Someone who has missed for lack of a ride, or whose visit is flagged, is offered one up front.
     const ride = visit.place !== PHONE_PLACE && day !== today && (await likelyNeedsRide(ctx, person.id, visit));
     const message = visit.place === PHONE_PLACE ? T.remindCall(when)

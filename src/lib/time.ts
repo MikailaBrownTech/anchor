@@ -37,3 +37,20 @@ export function greeting(d: Date): string {
 export function localHour(d: Date): number {
   return Number(new Intl.DateTimeFormat('en-US', { timeZone: ZONE, hour: 'numeric', hourCycle: 'h23' }).format(d));
 }
+
+/** "in 45 minutes", "in 5 hours" or "in 2 days" for a time still ahead; empty once it has started. */
+export function untilText(to: Date | string, now: Date): string {
+  const mins = Math.round((new Date(to).getTime() - now.getTime()) / 60_000);
+  if (mins <= 0) return '';
+  if (mins < 60) return `in ${mins} minute${mins === 1 ? '' : 's'}`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `in ${hours} hour${hours === 1 ? '' : 's'}`;
+  const days = Math.round(hours / 24);
+  return `in ${days} day${days === 1 ? '' : 's'}`;
+}
+
+/** A visit time with how long until it, such as "Thu, Dec 10, 10:00 AM (in 2 days)". For texts about a visit still to come. */
+export function whenWithin(to: Date | string, now: Date): string {
+  const until = untilText(to, now);
+  return until ? `${fmtWhen(to)} (${until})` : fmtWhen(to);
+}

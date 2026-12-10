@@ -39,7 +39,7 @@ describe('booking a time with a case manager (new person, no visit yet)', () => 
     const [a] = await contactAppts(t.ctx);
     expect(a).toMatchObject({ kind: 'contact', type: 'Phone call with a case manager', confirmed: true, status: 'scheduled' });
     expect(a.startsAt.toISOString()).toBe('2026-11-24T13:00:00.000Z'); // Tue 8:00 AM EST
-    expect(last(t.sms)).toMatch(/^Booked: our team will call you Tue, Nov 24, 8:00 AM at this number\. Your plan: http/);
+    expect(last(t.sms)).toMatch(/^Booked: our team will call you Tue, Nov 24, 8:00 AM \(in [^)]+\) at this number\. Your plan: http/);
     const [p] = await t.ctx.db.select().from(s.people).where(eq(s.people.phone, NEW));
     expect(p.chatState).toBeNull();
   });
@@ -54,7 +54,7 @@ describe('booking a time with a case manager (new person, no visit yet)', () => 
     const [a] = await contactAppts(t.ctx);
     expect(a.type).toBe('Visit with a case manager');
     expect(a.place).toBe('1834 E. 55th St., Cleveland, OH 44103');
-    expect(last(t.sms)).toMatch(/^Booked: come in Mon, Nov 23, 12:00 PM\. Address and directions: http.*RIDE/);
+    expect(last(t.sms)).toMatch(/^Booked: come in Mon, Nov 23, 12:00 PM \(in [^)]+\)\. Address and directions: http.*RIDE/);
     expect(last(t.sms)).not.toMatch(/55th|E\./);
   });
 

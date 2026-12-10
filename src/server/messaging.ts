@@ -2,7 +2,7 @@
 import { and, asc, desc, eq, gt, inArray, ne } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { normPhone } from '@/lib/phone';
-import { fmtTime, fmtWhen } from '@/lib/time';
+import { fmtTime, fmtWhen, whenWithin } from '@/lib/time';
 import { nextWindow } from '@/lib/hours';
 import { ensureCaseManager, pickAssignee } from './assign';
 import { bookSlot, openSlots, type Mode } from './booking';
@@ -24,6 +24,8 @@ export const T = {
   consent: (staff: string) => msg('consent', { staff_status: staff }),
   welcome: (staff: string, link: string, hasVisit: boolean) => msg(hasVisit ? 'welcome_visit' : 'welcome_new', { staff_status: staff, link }),
   // Privacy questions asked when someone signs up by text (FR-38).
+  askName: () => msg('ask_name'),
+  askNameAgain: () => msg('ask_name_again'),
   askShared: () => msg('ask_shared'),
   askSharedAgain: () => msg('ask_shared_again'),
   askContact: () => msg('ask_contact'),
@@ -169,12 +171,12 @@ export async function sendText(ctx: Ctx, person: Person, kind: string, message: 
 export async function sendAppointmentText(ctx: Ctx, person: Person) {
   const appt = await nextAppointment(ctx, person.id);
   if (!appt) return startBooking(ctx, person); // nothing booked yet: offer a time with a case manager
-  return sendText(ctx, person, 'appointment', T.appointment(fmtWhen(appt.startsAt), planUrl(ctx, person.id)));
+  return sendText(ctx, person, 'appointment', T.appointment(whenWithin(appt.startsAt, ctx.now()), planUrl(ctx, person.id)));
 }
 
 // ---- Sign-up privacy questions (FR-38, US-26) --------------------------------------------------
 
-export const isSetup = (state: string | null) => state === 'awaiting_shared' || state === 'awaiting_contact_pref';
+export const isSetup = (state: string | null) => state === 'awaiting_name' || state === 'awaiting_shared' || state === 'awaiting_contact_pref';
 
 const ONLY_ME_WORDS = new Set(['1', 'ONLY ME', 'JUST ME', 'ME', 'ONLY', 'NO', 'N']);
 const SHARED_WORDS = new Set(['2', 'SHARED', 'YES', 'Y']);
@@ -194,7 +196,29 @@ async function finishEnrollment(ctx: Ctx, person: Person) {
   return sendAppointmentText(ctx, person);
 }
 
-async function handleSetupReply(ctx: Ctx, person: Person, word: string) {
+/** A name made at sign-up, until the person tells us their own. */
+const needsName = (person: Person) => /^Self-enrolled /.test(person.name);
+
+/** "jordan smith" and "JORDAN SMITH" become "Jordan Smith"; a name typed with its own capitals is kept. */
+function tidyName(raw: string): string {
+  const clean = raw.replace(/[^\p{L}\p{M}' .-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return clean === clean.toLowerCase() || clean === clean.toUpperCase()
+    ? clean.toLowerCase().replace(/(^|[ '-])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase())
+    : clean;
+}
+
+async function handleSetupReply(ctx: Ctx, person: Person, word: string, body: string) {
+  if (person.chatState === 'awaiting_name') {
+    const name = tidyName(body);
+    const tries = person.chatData?.nameTries ?? 0;
+    // First and last name. After one reminder, whatever they give is kept, so nobody is stuck on this question.
+    if (!name || (name.split(' ').length < 2 && tries < 1)) {
+      const again = await ctx.db.update(s.people).set({ chatData: { nameTries: tries + 1 } }).where(eq(s.people.id, person.id)).returning();
+      return sendText(ctx, again[0], 'setup', T.askNameAgain());
+    }
+    const named = await updateSetup(ctx, person, { name, chatState: 'awaiting_shared', chatData: null });
+    return sendText(ctx, named, 'setup', T.askShared());
+  }
   if (person.chatState === 'awaiting_shared') {
     if (ONLY_ME_WORDS.has(word)) {
       return finishEnrollment(ctx, await updateSetup(ctx, person, { sharedPhone: false, chatState: null }));
@@ -300,7 +324,7 @@ async function handleBookingReply(ctx: Ctx, person: Person, word: string) {
   if (!booked) return offerTimes(ctx, person, org, mode, true); // someone else took it first
   await setChat(ctx, person.id, null, null);
   // 'booked' is a confirmation, so it does not count as a text waiting for a reply.
-  return sendText(ctx, person, 'booked', T.booked(mode, fmtWhen(booked.startsAt), planUrl(ctx, person.id)));
+  return sendText(ctx, person, 'booked', T.booked(mode, whenWithin(booked.startsAt, ctx.now()), planUrl(ctx, person.id)));
 }
 
 /** What staff are told when someone answers a check-in with 2 or 3. */
@@ -394,6 +418,7 @@ async function answeredStartRecently(ctx: Ctx, personId: number) {
 
 /** An enrolled person mid-conversation texted START again: repeat the current question instead of restarting. */
 async function remindPrompt(ctx: Ctx, person: Person) {
+  if (person.chatState === 'awaiting_name') return sendText(ctx, person, 'reminder', T.askName());
   if (person.chatState === 'awaiting_shared') return sendText(ctx, person, 'reminder', T.askShared());
   if (person.chatState === 'awaiting_contact_pref') return sendText(ctx, person, 'reminder', T.askContact());
   if (person.chatState === 'awaiting_slot' && person.chatData?.slots?.length) {
@@ -508,8 +533,9 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
     if (word === 'YES' || word === 'Y') {
       person = await activate(ctx, person, 'person by text');
       // Ask about a shared phone before sending any link (FR-38). Earlier choices are asked afresh.
-      person = await updateSetup(ctx, person, { sharedPhone: false, callsOnly: false, chatState: 'awaiting_shared', chatData: null });
-      return void (await sendText(ctx, person, 'setup', T.askShared()));
+      const askName = needsName(person);
+      person = await updateSetup(ctx, person, { sharedPhone: false, callsOnly: false, chatState: askName ? 'awaiting_name' : 'awaiting_shared', chatData: null });
+      return void (await sendText(ctx, person, 'setup', askName ? T.askName() : T.askShared()));
     }
     if (word === 'HELP') return void (await sendText(ctx, person, 'consent', T.pendingHelp(), { force: true }));
     return void (await sendText(ctx, person, 'consent', T.pendingUnclear(), { force: true }));
@@ -545,7 +571,7 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
     // Here NO answers the question, and CALL ME can answer the calls-or-texts question.
     const keeps = word === 'HELP' || word === 'RIDE' ||
       ((word === 'CALL ME' || word === 'CALLME') && person.chatState === 'awaiting_shared');
-    if (!keeps) return void (await handleSetupReply(ctx, person, word));
+    if (!keeps) return void (await handleSetupReply(ctx, person, word, body));
   } else {
     const ALWAYS = new Set(['HELP', 'CALL ME', 'CALLME', 'RIDE', 'NO', 'N']);
     const booking = person.chatState === 'awaiting_mode' || person.chatState === 'awaiting_slot';

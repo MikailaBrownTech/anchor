@@ -2,7 +2,7 @@
 // filters open every link: each action is a button the person presses.
 import { and, eq } from 'drizzle-orm';
 import * as s from '@/db/schema';
-import { fmtWhen } from '@/lib/time';
+import { fmtWhen, whenWithin } from '@/lib/time';
 import { PHONE_PLACE } from './booking';
 import type { Ctx } from './ctx';
 import { readEmailToken } from './email';
@@ -75,7 +75,7 @@ export async function emailAction(ctx: Ctx, token: string, action: EmailAction):
     const active = { ...(await activate(ctx, person, 'person by email link')), email: person.email };
     const next = await nextAppointment(ctx, active.id);
     if (next) {
-      await sendText(ctx, active, 'appointment', T.appointment(fmtWhen(next.startsAt), ''));
+      await sendText(ctx, active, 'appointment', T.appointment(whenWithin(next.startsAt, ctx.now()), ''));
     } else {
       await sendText(ctx, active, 'welcome', T.welcome('', '', false));
       await createAlert(ctx, active, 'new_enrollment', 'Joined by email and has no visit yet. Agree a time and add it.');

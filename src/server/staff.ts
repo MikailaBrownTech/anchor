@@ -6,7 +6,7 @@ import * as s from '@/db/schema';
 import { clevelandToUtc } from '@/lib/hours';
 import { PRIORITIES, priorityOf } from '@/lib/priority';
 import { normPhone } from '@/lib/phone';
-import { fmtWhen } from '@/lib/time';
+import { fmtWhen, whenWithin } from '@/lib/time';
 import { ensureBarrierOpen, MISSED_REASON_TO_BARRIER } from './barriers';
 import { audit, canManage, UserError, type Staff } from './common';
 import { linkVisitToReferral, referralVisitOutcome } from './referrals';
@@ -282,7 +282,7 @@ export async function createAppointment(ctx: Ctx, staff: Staff, personId: number
   if (!isSetup(person.chatState)) await ctx.db.update(s.people).set({ chatState: null, chatData: null }).where(eq(s.people.id, personId));
   await audit(ctx, staff, 'appointment.create', personId, `visit ${appt.id}`);
   await linkVisitToReferral(ctx, staff.orgId, staff.id, personId, appt); // the referral moves to "intake scheduled", or one is started
-  await sendText(ctx, person, 'appointment', T.appointment(fmtWhen(startsAt), planUrl(ctx, personId)));
+  await sendText(ctx, person, 'appointment', T.appointment(whenWithin(startsAt, ctx.now()), planUrl(ctx, personId)));
   return appt;
 }
 
@@ -298,7 +298,7 @@ export async function updateAppointment(ctx: Ctx, staff: Staff, id: number, inpu
     .where(eq(s.appointments.id, id));
   await audit(ctx, staff, 'appointment.update', person.id, `visit ${id}`);
   const moved = !unchanged || fields.place !== appt.place || fields.provider !== appt.provider;
-  if (moved) await sendText(ctx, person, 'appointment', T.changed(fmtWhen(startsAt), planUrl(ctx, person.id)));
+  if (moved) await sendText(ctx, person, 'appointment', T.changed(whenWithin(startsAt, ctx.now()), planUrl(ctx, person.id)));
 }
 
 export async function cancelAppointment(ctx: Ctx, staff: Staff, id: number) {

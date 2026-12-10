@@ -33,7 +33,7 @@ const visit = { when: '2026-11-25T10:00', provider: 'Northside Recovery Center',
 describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
   it('is asked right after YES, before any plan link is sent', async () => {
     const { t } = await setup();
-    await say(t, ['START', 'YES']);
+    await say(t, ['START', 'YES', 'Jordan Smith']);
     expect(sent(t).at(-1)).toMatch(/do other people use this phone\? Reply 1 if only you, or 2 if it is shared/);
     expect(sent(t).join(' ')).not.toContain('/p/');
     expect(await person(t)).toMatchObject({ status: 'active', chatState: 'awaiting_shared' });
@@ -41,7 +41,7 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
 
   it.each(['1', 'only me', 'no'])('"%s" means not shared and sign-up continues', async (answer) => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', answer]);
+    await say(t, ['START', 'YES', 'Jordan Smith', answer]);
     expect(await person(t)).toMatchObject({ sharedPhone: false, callsOnly: false, chatState: 'awaiting_mode' });
     expect(sent(t).at(-2)).toMatch(/You are signed up.*\/p\//s);
     expect(await alertKinds(t)).toEqual([]);
@@ -49,7 +49,7 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
 
   it('shared, keeping texts: asks the preference, then continues', async () => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', '2']);
+    await say(t, ['START', 'YES', 'Jordan Smith', '2']);
     expect(sent(t).at(-1)).toMatch(/Reply 1 to keep getting texts, or 2 for phone calls only\. Reply STOP/);
     expect(sent(t).join(' ')).not.toContain('/p/');
     await say(t, ['1']);
@@ -58,7 +58,7 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
 
   it('shared, calls only: one confirmation with the 24/7 numbers, staff alerted, no link, no more updates', async () => {
     const { t, dana } = await setup();
-    await say(t, ['START', 'YES', 'shared', 'calls']);
+    await say(t, ['START', 'YES', 'Jordan Smith', 'shared', 'calls']);
     const p = await person(t);
     expect(p).toMatchObject({ sharedPhone: true, callsOnly: true, chatState: null });
     expect(sent(t).at(-1)).toMatch(/^OK\. We will not send you updates by text.*911.*988.*211/s);
@@ -71,13 +71,13 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
 
   it('someone on calls only who texts HELP still gets the safety numbers', async () => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', '2', '2', 'HELP']);
+    await say(t, ['START', 'YES', 'Jordan Smith', '2', '2', 'HELP']);
     expect(sent(t).at(-1)).toMatch(/We got your message.*911.*988.*211/s);
   });
 
   it('re-asks on an unclear answer; HELP alerts staff without losing the question; STOP ends it', async () => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', 'maybe']);
+    await say(t, ['START', 'YES', 'Jordan Smith', 'maybe']);
     expect(sent(t).at(-1)).toMatch(/^We did not understand that\. Reply 1 if only you/);
     await say(t, ['HELP']);
     expect(await alertKinds(t)).toEqual(['help']);
@@ -88,19 +88,19 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
 
   it('a visit staff add before the answer is held, then sent once they answer', async () => {
     const { t, dana } = await setup();
-    await say(t, ['START', 'YES']);
+    await say(t, ['START', 'YES', 'Jordan Smith']);
     const before = sent(t).length;
     await ops.createAppointment(t.ctx, dana, (await person(t)).id, visit);
     expect(sent(t)).toHaveLength(before);
     expect((await person(t)).chatState).toBe('awaiting_shared');
     await say(t, ['1']);
     expect(sent(t).at(-2)).toMatch(/Your next visit is in the next text/);
-    expect(sent(t).at(-1)).toMatch(/Your next visit: Wed, Nov 25, 10:00 AM/);
+    expect(sent(t).at(-1)).toMatch(/Your next visit: Wed, Nov 25, 10:00 AM \(in [^)]+\)/);
   });
 
   it('START repeats the question after the window; silence for a day alerts staff', async () => {
     const { t } = await setup();
-    await say(t, ['START', 'YES']);
+    await say(t, ['START', 'YES', 'Jordan Smith']);
     t.advance(11 * 60_000);
     await say(t, ['START']);
     expect(sent(t).at(-1)).toMatch(/do other people use this phone/);
@@ -112,7 +112,7 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
 
   it('asks again on re-enrollment, even for someone who chose calls only before', async () => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', '2', '2', 'STOP', 'START', 'YES']);
+    await say(t, ['START', 'YES', 'Jordan Smith', '2', '2', 'STOP', 'START', 'YES']);
     expect(await person(t)).toMatchObject({ callsOnly: false, chatState: 'awaiting_shared' });
     expect(sent(t).at(-1)).toMatch(/do other people use this phone/);
   });
@@ -135,7 +135,7 @@ describe('safety replies before and without enrollment (FR-4)', () => {
 describe('wrong number (FR-40)', () => {
   it('deletes a self-enrolled record, sends nothing, and never messages the number again', async () => {
     const { t, dana } = await setup();
-    await say(t, ['START', 'YES', '1', 'phone', '1']);
+    await say(t, ['START', 'YES', 'Jordan Smith', '1', 'phone', '1']);
     const before = sent(t).length;
     await say(t, ['Wrong number']);
     expect(sent(t)).toHaveLength(before);
@@ -166,13 +166,13 @@ describe('wrong number (FR-40)', () => {
 
   it.each(['You have the wrong number.', 'WRONG PERSON'])('acts on "%s"', async (message) => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', '1', message]);
+    await say(t, ['START', 'YES', 'Jordan Smith', '1', message]);
     expect(await t.ctx.db.select().from(s.people)).toHaveLength(0);
   });
 
   it.each(['I gave you the wrong number yesterday', 'is that the wrong number for the bus', 'wrong'])('does not delete on "%s"', async (message) => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', '1', 'phone', '1', message]);
+    await say(t, ['START', 'YES', 'Jordan Smith', '1', 'phone', '1', message]);
     expect(await t.ctx.db.select().from(s.people)).toHaveLength(1);
   });
 

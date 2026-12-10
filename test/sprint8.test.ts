@@ -66,7 +66,7 @@ describe('joining by email', () => {
     const consents = await x.t.ctx.db.select().from(s.consents);
     expect(consents.map((c) => [c.kind, c.recordedBy])).toEqual([['grant', 'person by email link']]);
     expect(x.t.email.sent).toHaveLength(2);
-    expect(x.t.email.sent[1].text).toMatch(/^Your next visit: Wed, Nov 25, 10:00 AM\./);
+    expect(x.t.email.sent[1].text).toMatch(/^Your next visit: Wed, Nov 25, 10:00 AM \(in [^)]+\)\./);
   });
 
   it('with no visit yet, staff are asked to agree a time', async () => {
