@@ -68,6 +68,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const ALERT_ITEMS = alerts.map(({ alert, personName, personPhone, ownerName, priority }) => ({
                 id: alert.id,
                 search: `${personName} ${personPhone ?? ''} ${ALERT_LABEL[alert.kind] ?? alert.kind}`,
+                sort: { Priority: { High: 0, Medium: 1, Low: 2 }[priority], Alert: ALERT_LABEL[alert.kind] ?? alert.kind, Person: personName, Owner: ownerName ?? '', 'Follow up by': alert.dueAt?.getTime() },
                 tags: [
                   ...(alert.ownerId === staff.id ? ['mine'] : []),
                   ...(alert.ownerId === null ? ['unassigned'] : []),
@@ -260,6 +261,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               items={rows.map(({ person, openAlerts, nextAt }) => ({
                 id: person.id,
                 search: `${person.name} ${person.phone ?? ''} ${person.email ?? ''}`,
+                sort: { Person: person.name, 'Next visit': nextAt?.getTime(), Status: openAlerts ? 'Needs action' : person.status },
                 node: (
                   <tr>
                     <td><Link href={`/people/${person.id}`}>{person.name}</Link></td>

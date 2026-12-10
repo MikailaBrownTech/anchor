@@ -39,6 +39,7 @@ export default async function ReleasePage({ searchParams }: { searchParams: Prom
           items={p.rows.map(({ person, daysToRelease, firstVisit, openBarriers, caseManager }) => ({
             id: person.id,
             search: `${person.name} ${caseManager ?? ''}`,
+            sort: { Person: person.name, Release: person.releasedOn ? String(person.releasedOn) : null, 'First visit': firstVisit ? new Date(firstVisit.startsAt).getTime() : null, Barriers: openBarriers, 'Case manager': caseManager ?? '' },
             tags: [daysToRelease >= 0 ? 'soon' : 'out', ...(firstVisit ? [] : ['novisit']), ...(person.releaseHold ? ['held'] : []), ...(openBarriers ? ['barriers'] : [])],
             node: (
               <tr>

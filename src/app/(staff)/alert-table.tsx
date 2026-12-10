@@ -20,6 +20,7 @@ export function AlertTable({ alerts, staff, now, initial = 'all', empty = 'No op
       items={alerts.map(({ alert, personName, personPhone, ownerName, priority }) => ({
         id: alert.id,
         search: `${personName} ${personPhone ?? ''} ${ALERT_LABEL[alert.kind] ?? alert.kind}`,
+        sort: { Priority: { High: 0, Medium: 1, Low: 2 }[priority], Alert: ALERT_LABEL[alert.kind] ?? alert.kind, Person: personName, Owner: ownerName ?? '', 'Follow up by': alert.dueAt?.getTime() },
         tags: [
           ...(alert.ownerId === staff.id ? ['mine'] : []),
           ...(alert.ownerId === null ? ['unassigned'] : []),

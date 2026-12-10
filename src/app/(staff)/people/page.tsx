@@ -39,6 +39,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           items={rows.map(({ person, openAlerts, nextAt }) => ({
             id: person.id,
             search: `${person.name} ${person.phone ?? ''} ${person.email ?? ''} ${person.caseManagerId ? names.get(person.caseManagerId) ?? '' : ''}`,
+            sort: { Person: person.name, 'Case manager': person.caseManagerId ? names.get(person.caseManagerId) ?? '' : '', 'Next visit': nextAt?.getTime(), Status: person.status },
             tags: [person.status, ...(openAlerts ? ['action'] : []), ...(waitingBy.has(person.id) ? ['waiting'] : [])],
             node: (
               <tr>

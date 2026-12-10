@@ -90,6 +90,7 @@ export default async function ReferralsPage({ searchParams }: { searchParams: Pr
           items={rows.map(({ referral: r, personName }) => ({
             id: r.id,
             search: `${personName} ${r.providerName}`,
+            sort: { Person: personName, Provider: r.providerName, Status: r.status, Since: new Date(r.statusChangedAt).getTime() },
             tags: [r.status, ...(stuck(r) ? ['stuck'] : [])],
             node: (
               <tr>

@@ -395,3 +395,7 @@ body.demo-on .app .content { padding-bottom: 200px; }
 }
 @media (prefers-reduced-motion: reduce) { .app .demo-ring { animation: none; transition: none; } }
 @media print { .app .demo-bar, .app .demo-ring { display: none; } }
+
+.app .sorthead { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; }
+.app .sorthead:hover, .app th[aria-sort="ascending"] .sorthead, .app th[aria-sort="descending"] .sorthead { color: var(--ink, #14202b); }
+.app .sorthead:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; border-radius: 4px; }

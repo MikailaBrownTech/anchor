@@ -57,6 +57,7 @@ export default async function AtRiskPage({ searchParams }: { searchParams: Promi
             return {
               id: person.id,
               search: `${person.name} ${cm}`,
+              sort: { Person: person.name, 'Case manager': cm, Joined: person.activatedAt?.getTime() },
               tags: [...kinds, ...(person.caseManagerId === staff.id ? ['mine'] : [])],
               node: (
                 <tr>

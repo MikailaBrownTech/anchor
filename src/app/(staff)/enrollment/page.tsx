@@ -40,6 +40,7 @@ export default async function EnrollmentPage() {
           items={waiting.map((w) => ({
             id: w.person.id,
             search: `${w.person.name} ${w.person.phone ?? ''} ${w.person.email ?? ''}`,
+            sort: { Person: w.person.name, 'Case manager': w.person.caseManagerId ? names.get(w.person.caseManagerId) ?? '' : '', 'Asked for': w.wants ?? '', When: w.contactAt?.getTime(), Status: stageText(w) },
             tags: [w.stage],
             node: (
               <tr>

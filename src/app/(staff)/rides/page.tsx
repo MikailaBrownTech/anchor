@@ -62,6 +62,7 @@ export default async function RidesPage({ searchParams }: { searchParams: Promis
             items={rides.map(({ ride, personName, visitAt, byName }) => ({
               id: ride.id,
               search: `${personName} ${RIDE_KINDS[ride.kind as RideKind] ?? ''}`,
+              sort: { Person: personName, Type: RIDE_KINDS[ride.kind as RideKind] ?? ride.kind, Visit: visitAt ? new Date(visitAt).getTime() : null, Pickup: ride.pickupAt ? new Date(ride.pickupAt).getTime() : null, Status: ride.status },
               tags: [ride.status],
               node: (
                 <tr>
