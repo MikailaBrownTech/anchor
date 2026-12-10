@@ -24,6 +24,8 @@ export const LIBRARY = {
   unenrolled: entry('Reply to someone not enrolled', 'We did not understand that. To join, text START. {crisis_full}'),
   ask_name: entry('Name question', 'Thanks, you are in. What are your first and last name? Reply HELP to talk to a person.'),
   ask_name_again: entry('Name question, repeated', 'Please reply with your first and last name, like Jordan Smith. Reply HELP to talk to a person.'),
+  ask_need: entry('What they need first', 'What do you need first? Reply 1 for counseling, 2 for mental health support, or 3 for both. Reply HELP to talk to a person.'),
+  ask_need_again: entry('What they need first, repeated', 'We did not understand that. Reply 1 for counseling, 2 for mental health support, or 3 for both. Reply HELP to talk to a person.'),
   ask_shared: entry('Shared phone question', 'Thanks. One question first: do other people use this phone? Reply 1 if only you, or 2 if it is shared. Reply HELP to talk to a person.'),
   ask_shared_again: entry('Shared phone question, repeated', 'We did not understand that. Reply 1 if only you use this phone, or 2 if it is shared. Reply HELP to talk to a person.'),
   ask_contact: entry('Texts or calls question', 'OK. Our texts show only times and links. Reply 1 to keep getting texts, or 2 for phone calls only. Reply STOP to end all messages.'),

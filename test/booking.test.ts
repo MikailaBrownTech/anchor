@@ -20,6 +20,7 @@ async function enroll(t: TC, phone = NEW) {
   await text(t.ctx, phone, 'YES');
   await text(t.ctx, phone, 'Jordan Smith');
   await text(t.ctx, phone, '1'); // only me uses this phone
+  await text(t.ctx, phone, '3'); // what they need first
 }
 
 describe('booking a time with a case manager (new person, no visit yet)', () => {

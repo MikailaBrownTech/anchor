@@ -405,7 +405,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
             <ul className="timeline">
               {notes.map(({ note, authorName }) => (
                 <li key={note.id}>
-                  <b>{authorName ?? 'Staff'}</b> <span className="muted">· {fmtWhen(note.createdAt)}</span>
+                  <b>{authorName ?? (note.source === 'self' ? 'Their text answer' : 'Staff')}</b> <span className="muted">· {fmtWhen(note.createdAt)}</span>
                   {note.source === 'ai' && <> <span className="tag">AI-assisted</span></>}
                   <div style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>{note.body}</div>
                   {(note.authorId === staff.id || canManage(staff)) && (

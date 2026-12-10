@@ -26,6 +26,8 @@ export const T = {
   // Privacy questions asked when someone signs up by text (FR-38).
   askName: () => msg('ask_name'),
   askNameAgain: () => msg('ask_name_again'),
+  askNeed: () => msg('ask_need'),
+  askNeedAgain: () => msg('ask_need_again'),
   askShared: () => msg('ask_shared'),
   askSharedAgain: () => msg('ask_shared_again'),
   askContact: () => msg('ask_contact'),
@@ -176,7 +178,7 @@ export async function sendAppointmentText(ctx: Ctx, person: Person) {
 
 // ---- Sign-up privacy questions (FR-38, US-26) --------------------------------------------------
 
-export const isSetup = (state: string | null) => state === 'awaiting_name' || state === 'awaiting_shared' || state === 'awaiting_contact_pref';
+export const isSetup = (state: string | null) => state === 'awaiting_name' || state === 'awaiting_need' || state === 'awaiting_shared' || state === 'awaiting_contact_pref';
 
 const ONLY_ME_WORDS = new Set(['1', 'ONLY ME', 'JUST ME', 'ME', 'ONLY', 'NO', 'N']);
 const SHARED_WORDS = new Set(['2', 'SHARED', 'YES', 'Y']);
@@ -188,13 +190,29 @@ async function updateSetup(ctx: Ctx, person: Person, values: Partial<typeof s.pe
   return row;
 }
 
-/** Questions answered: welcome them, then send the visit or offer a time with a case manager. */
+/** Sign-up questions answered. Someone who signed up by text is asked what they need first, then welcomed. */
 async function finishEnrollment(ctx: Ctx, person: Person) {
+  if (person.chatData?.askNeed) {
+    const asking = await updateSetup(ctx, person, { chatState: 'awaiting_need', chatData: null });
+    return sendText(ctx, asking, 'setup', T.askNeed());
+  }
+  return completeEnrollment(ctx, person);
+}
+
+/** Welcome them, then send the visit or offer a time with a case manager. */
+async function completeEnrollment(ctx: Ctx, person: Person) {
   const org = await orgFor(ctx, person.orgId);
   const appt = await nextAppointment(ctx, person.id);
   await sendText(ctx, person, 'welcome', T.welcome(staffLine(org, ctx.now()), planUrl(ctx, person.id), !!appt));
   return sendAppointmentText(ctx, person);
 }
+
+/** What a person can answer to "what do you need first?" */
+const NEED_WORDS: Record<string, string> = {
+  '1': 'counseling or treatment', COUNSELING: 'counseling or treatment', TREATMENT: 'counseling or treatment', 'COUNSELING OR TREATMENT': 'counseling or treatment',
+  '2': 'mental health support', 'MENTAL HEALTH': 'mental health support', 'MENTAL HEALTH SUPPORT': 'mental health support', SUPPORT: 'mental health support',
+  '3': 'both counseling or treatment and mental health support', BOTH: 'both counseling or treatment and mental health support',
+};
 
 /** A name made at sign-up, until the person tells us their own. */
 const needsName = (person: Person) => /^Self-enrolled /.test(person.name);
@@ -216,8 +234,19 @@ async function handleSetupReply(ctx: Ctx, person: Person, word: string, body: st
       const again = await ctx.db.update(s.people).set({ chatData: { nameTries: tries + 1 } }).where(eq(s.people.id, person.id)).returning();
       return sendText(ctx, again[0], 'setup', T.askNameAgain());
     }
-    const named = await updateSetup(ctx, person, { name, chatState: 'awaiting_shared', chatData: null });
+    // The need question comes last, after the shared-phone question, so nothing about care is texted to a phone others read.
+    const named = await updateSetup(ctx, person, { name, chatState: 'awaiting_shared', chatData: { askNeed: true } });
     return sendText(ctx, named, 'setup', T.askShared());
+  }
+  if (person.chatState === 'awaiting_need') {
+    const need = NEED_WORDS[word];
+    if (!need) return sendText(ctx, person, 'setup', T.askNeedAgain());
+    // Kept on the case, so the first call can start from what they asked for.
+    await ctx.db.insert(s.personNotes).values({
+      orgId: person.orgId, personId: person.id, authorId: null, source: 'self', createdAt: ctx.now(),
+      body: `At sign-up by text, they said what they need first: ${need}.`,
+    });
+    return completeEnrollment(ctx, await updateSetup(ctx, person, { chatState: null, chatData: null }));
   }
   if (person.chatState === 'awaiting_shared') {
     if (ONLY_ME_WORDS.has(word)) {
@@ -419,6 +448,7 @@ async function answeredStartRecently(ctx: Ctx, personId: number) {
 /** An enrolled person mid-conversation texted START again: repeat the current question instead of restarting. */
 async function remindPrompt(ctx: Ctx, person: Person) {
   if (person.chatState === 'awaiting_name') return sendText(ctx, person, 'reminder', T.askName());
+  if (person.chatState === 'awaiting_need') return sendText(ctx, person, 'reminder', T.askNeed());
   if (person.chatState === 'awaiting_shared') return sendText(ctx, person, 'reminder', T.askShared());
   if (person.chatState === 'awaiting_contact_pref') return sendText(ctx, person, 'reminder', T.askContact());
   if (person.chatState === 'awaiting_slot' && person.chatData?.slots?.length) {

@@ -41,7 +41,7 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
 
   it.each(['1', 'only me', 'no'])('"%s" means not shared and sign-up continues', async (answer) => {
     const { t } = await setup();
-    await say(t, ['START', 'YES', 'Jordan Smith', answer]);
+    await say(t, ['START', 'YES', 'Jordan Smith', answer, '3']);
     expect(await person(t)).toMatchObject({ sharedPhone: false, callsOnly: false, chatState: 'awaiting_mode' });
     expect(sent(t).at(-2)).toMatch(/You are signed up.*\/p\//s);
     expect(await alertKinds(t)).toEqual([]);
@@ -52,7 +52,7 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
     await say(t, ['START', 'YES', 'Jordan Smith', '2']);
     expect(sent(t).at(-1)).toMatch(/Reply 1 to keep getting texts, or 2 for phone calls only\. Reply STOP/);
     expect(sent(t).join(' ')).not.toContain('/p/');
-    await say(t, ['1']);
+    await say(t, ['1', '3']);
     expect(await person(t)).toMatchObject({ sharedPhone: true, callsOnly: false, chatState: 'awaiting_mode' });
   });
 
@@ -93,7 +93,7 @@ describe('shared-phone question at text sign-up (FR-38, US-26)', () => {
     await ops.createAppointment(t.ctx, dana, (await person(t)).id, visit);
     expect(sent(t)).toHaveLength(before);
     expect((await person(t)).chatState).toBe('awaiting_shared');
-    await say(t, ['1']);
+    await say(t, ['1', '3']);
     expect(sent(t).at(-2)).toMatch(/Your next visit is in the next text/);
     expect(sent(t).at(-1)).toMatch(/Your next visit: Wed, Nov 25, 10:00 AM \(in [^)]+\)/);
   });

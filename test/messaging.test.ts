@@ -42,12 +42,13 @@ describe('enrollment by text (US-1, FR-1, FR-34)', () => {
     await text(ctx, '2165550999', 'YES');
     await text(ctx, '2165550999', 'Jordan Smith');
     await text(ctx, '2165550999', '1'); // only me
+    await text(ctx, '2165550999', '3'); // what they need first
     const texts = sentTo(sms, '2165550999');
-    expect(texts).toHaveLength(5); // consent request, name question, shared-phone question, welcome, booking question
+    expect(texts).toHaveLength(6); // consent request, name question, shared-phone question, need question, welcome, booking question
     expect(texts[1]).toMatch(/first and last name/);
-    expect(texts[3]).toMatch(/You are signed up\./);
-    expect(texts[3]).toMatch(/http:\/\/test\.local\/p\//);
-    expect(texts[4]).toBe('Next step: talk with our team. Reply PHONE for a phone call, or VISIT to come in. Reply HELP to talk to a person.');
+    expect(texts[4]).toMatch(/You are signed up\./);
+    expect(texts[4]).toMatch(/http:\/\/test\.local\/p\//);
+    expect(texts[5]).toBe('Next step: talk with our team. Reply PHONE for a phone call, or VISIT to come in. Reply HELP to talk to a person.');
     expect(await alertsOf(ctx)).toEqual([]); // not an alert: the person is mid-booking
   });
 
@@ -67,6 +68,14 @@ describe('enrollment by text (US-1, FR-1, FR-34)', () => {
     expect(after.name).toBe('Lucas Brown');
     expect(after.chatState).toBe('awaiting_shared');
     expect(sentTo(sms, '2165550999').at(-1)).toMatch(/do other people use this phone/);
+    await text(ctx, '2165550999', '1');
+    expect(sentTo(sms, '2165550999').at(-1)).toMatch(/What do you need first/);
+    await text(ctx, '2165550999', 'maybe');
+    expect(sentTo(sms, '2165550999').at(-1)).toMatch(/Reply 1 for counseling, 2 for mental health support/);
+    await text(ctx, '2165550999', '2');
+    expect(sentTo(sms, '2165550999').at(-2)).toMatch(/You are signed up/);
+    const notes = await ctx.db.select().from(s.personNotes).where(eq(s.personNotes.personId, after.id));
+    expect(notes.map((n) => n.body)).toEqual(['At sign-up by text, they said what they need first: mental health support.']);
   });
 
   it('after YES with a visit already booked, the welcome points to the next text and no alert is made', async () => {
@@ -251,7 +260,9 @@ describe('repeated START does not keep re-sending messages', () => {
     await text(ctx, N, 'START');
     await text(ctx, N, 'YES');
     await text(ctx, N, 'Jordan Smith');
-    await text(ctx, N, '1'); // consent, shared-phone question, welcome, "Next step: talk with a case manager"
+    await text(ctx, N, '1');
+    await text(ctx, N, '3');
+    // consent, shared-phone question, welcome, "Next step: talk with a case manager"
     const before = count(sms);
     await text(ctx, N, 'START');
     expect(count(sms)).toBe(before);
