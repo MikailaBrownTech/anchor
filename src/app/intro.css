@@ -1,50 +1,42 @@
-/* Opening scene. Navy and teal, the same palette as the staff pages, with amber only for the first-14-days label. */
-.intro { position: fixed; inset: 0; z-index: 100; background: #0c1e33; color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; overflow: hidden; animation: intro-in 1s ease both; }
+/* Opening scene. Navy and teal from the staff pages; amber is used once, for the dawn on the far shore and the 14-day label. */
+.intro { position: fixed; inset: 0; z-index: 100; color: #fff; overflow: hidden; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: linear-gradient(180deg, #050c18 0%, #0a1a2e 58%, #0c2238 100%); animation: intro-in 1.2s ease both; }
 @keyframes intro-in { from { opacity: 0; } to { opacity: 1; } }
-.app.app button.intro-skip, .app.app button.intro-replay { font: inherit; cursor: pointer; min-height: 0; box-shadow: none; }
-.app.app button.intro-skip { position: absolute; top: 20px; right: 24px; z-index: 3; background: transparent; color: #9fc3d6; border: 1px solid rgb(255 255 255 / 25%); border-radius: 999px; padding: 6px 18px; font-size: 0.9rem; }
-.app.app button.intro-skip:hover { background: transparent; color: #fff; border-color: #fff; }
-.app.app button.intro-replay { position: fixed; right: 16px; bottom: 14px; z-index: 5; background: transparent; border: 0; color: #5b6b7b; font-size: 0.82rem; font-weight: 500; text-decoration: underline; padding: 4px 6px; }
+.intro-canvas { position: absolute; inset: 0; display: block; }
+.intro-grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.11; mix-blend-mode: overlay; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); box-shadow: inset 0 0 18vw rgb(0 0 0 / 55%); }
+
+.app.app button.intro-replay { position: fixed; right: 16px; bottom: 14px; z-index: 5; font: inherit; cursor: pointer; min-height: 0; box-shadow: none; background: transparent; border: 0; color: #5b6b7b; font-size: 0.82rem; font-weight: 500; text-decoration: underline; padding: 4px 6px; }
 .app.app button.intro-replay:hover { background: transparent; color: #0b6b75; }
 
-.intro-cap { position: absolute; top: 3vh; left: 0; right: 0; text-align: center; padding: 0 6vw; z-index: 1; }
-.intro-cap h2 { display: block; font-size: min(3.2vw, 5.6vh); font-weight: 750; letter-spacing: -0.025em; line-height: 1.15; margin: 0; }
-.intro-cap p { font-size: min(1.7vw, 3vh); color: #8fd9df; margin: 0.6em 0 0; }
+.app .intro-brand { position: absolute; top: 3.4vh; left: 4vw; display: flex; align-items: center; gap: 0.7em; font-size: clamp(1.1rem, 1.7vw, 1.7rem); font-weight: 800; letter-spacing: -0.03em; color: #fff; }
+.intro-brand svg { width: 1.5em; height: 1.5em; color: #6fd8df; }
+.intro-copy { position: absolute; top: 11vh; left: 4vw; max-width: 54vw; }
+.intro .intro-head { margin: 0; font-size: clamp(2rem, 4.6vw, 5.6rem); font-weight: 850; line-height: 0.98; letter-spacing: -0.045em; text-wrap: balance; animation: rise 1.6s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.intro .intro-sub { margin: 1.6vh 0 0; max-width: 40vw; font-size: clamp(1rem, 1.5vw, 1.6rem); color: #8fd9df; line-height: 1.35; animation: rise 1.6s 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(2.4vh); } to { opacity: 1; transform: none; } }
 
-.intro-scene { width: 100vw; height: 100vh; display: block; }
-.intro-scene text { font-family: inherit; text-anchor: middle; }
-.intro-scene .ground { fill: #14304f; }
-.intro-scene .ground.right { fill: #0b6b75; }
-.intro-scene .gap { fill: #091829; }
-.intro-scene .waves path { fill: none; stroke: rgb(143 217 223 / 16%); stroke-width: 3; animation: drift 7s ease-in-out infinite alternate; }
-.intro-scene .waves path:nth-child(2) { animation-duration: 9s; }
-@keyframes drift { from { transform: translateX(-16px); } to { transform: translateX(16px); } }
-.intro-scene .plabel { fill: #cfe3ee; font-size: 30px; font-weight: 650; }
-.intro-scene .gaplabel { fill: #f0a500; font-size: 30px; font-weight: 700; }
-.intro-scene .plank { fill: #6fd8df; animation: glow 4s ease-in-out infinite; }
-@keyframes glow { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
-.intro-scene .walker { opacity: 0; animation: cross 16s linear infinite; }
-@keyframes cross {
-  0% { transform: translate(230px, 574px); opacity: 0; }
-  4% { opacity: 1; }
-  40% { transform: translate(420px, 574px); }
-  90% { transform: translate(1180px, 574px); opacity: 1; }
-  100% { transform: translate(1360px, 574px); opacity: 0; }
-}
-.intro-scene .dot { fill: #fff; }
-.intro-scene .halo { fill: rgb(111 216 223 / 22%); animation: halo 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes halo { 0%, 100% { transform: scale(0.85); opacity: 0.5; } 50% { transform: scale(1.25); opacity: 1; } }
-.intro-scene .card { animation: card 6.5s ease both; }
-.intro-scene .card rect { fill: #fff; }
-.intro-scene .ct { fill: #0c1e33; font-size: 50px; font-weight: 800; letter-spacing: -0.01em; }
-.intro-scene .cb { fill: #3b4b5c; font-size: 30px; font-weight: 500; }
-@keyframes card { 0% { opacity: 0; transform: translateY(18px); } 8%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
+.intro p.intro-shore, .intro p.intro-days { position: absolute; margin: 0; font-size: clamp(0.8rem, 1.05vw, 1.15rem); font-weight: 600; color: #9fc3d6; }
+.intro-shore.left { left: 3vw; top: calc(74vh + 2.4vh); }
+.intro-shore.right { right: 3vw; top: calc(74vh + 2.4vh); text-align: right; }
+.intro-days { left: 50%; top: 56vh; transform: translateX(-50%); color: #f0a500; font-size: clamp(0.9rem, 1.2vw, 1.3rem); }
 
-.intro-title { position: absolute; left: 3vw; bottom: 3vh; z-index: 1; display: flex; align-items: center; gap: 0.7vw; color: #6fd8df; }
-.intro-title svg { width: 3vw; height: 3vw; }
-.intro-title span { color: #fff; font-size: 2.4vw; font-weight: 800; letter-spacing: -0.03em; }
+.intro-point { position: absolute; left: 4vw; bottom: 5.5vh; max-width: min(34vw, 30rem); animation: point 7s ease both; }
+.intro .intro-point h2 { margin: 0; font-size: clamp(1.1rem, 1.9vw, 2rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.12; color: #fff; }
+.intro .intro-point p { margin: 0.5em 0 0; font-size: clamp(0.85rem, 1.1vw, 1.2rem); line-height: 1.4; color: #b9d3e3; }
+.intro-point i { display: block; height: 3px; margin-top: 1.1em; background: #f0a500; border-radius: 3px; transform-origin: left; animation: fill linear both; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes point { 0% { opacity: 0; transform: translateY(14px); } 7%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-8px); } }
+
+.intro-cta { position: absolute; right: 4vw; bottom: 5.5vh; display: flex; flex-direction: column; align-items: flex-end; gap: 0.7em; }
+.app.app .intro-cta button { font: inherit; cursor: pointer; min-height: 0; font-size: clamp(1rem, 1.4vw, 1.5rem); font-weight: 750; letter-spacing: -0.01em; color: #0c1e33; background: #fff; border: 0; border-radius: 999px; padding: 0.7em 2.1em; box-shadow: 0 0 0 0 rgb(240 165 0 / 55%), 0 10px 30px rgb(0 0 0 / 35%); animation: beat 2.8s ease-in-out infinite; }
+.app.app .intro-cta button:hover { background: #8fd9df; }
+@keyframes beat { 0%, 100% { box-shadow: 0 0 0 0 rgb(240 165 0 / 0%), 0 10px 30px rgb(0 0 0 / 35%); } 50% { box-shadow: 0 0 0 14px rgb(240 165 0 / 14%), 0 10px 30px rgb(0 0 0 / 35%); } }
+.intro-cta span { font-size: clamp(0.8rem, 1vw, 1.05rem); color: #8fb2c6; }
+
 @media (max-width: 700px) {
-  .intro-cap h2 { font-size: 6vw; } .intro-cap p { font-size: 3.6vw; }
-  .intro-title svg { width: 8vw; height: 8vw; } .intro-title span { font-size: 6vw; }
+  .intro-copy { max-width: 90vw; top: 10vh; } .intro .intro-head { font-size: 9.2vw; } .intro .intro-sub { max-width: 88vw; font-size: 4.2vw; }
+  .intro p.intro-shore { display: none; }
+  .intro-days { top: 56vh; font-size: 3.6vw; }
+  .intro-point { left: 5vw; right: 5vw; max-width: none; bottom: 14vh; } .intro .intro-point h2 { font-size: 5vw; } .intro .intro-point p { font-size: 3.6vw; }
+  .intro-cta { left: 5vw; right: 5vw; bottom: 4vh; align-items: stretch; } .app.app .intro-cta button { font-size: 4.4vw; } .intro-cta span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .intro, .intro-scene * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .intro, .intro-head, .intro-sub, .intro-point, .intro-cta button { animation: none !important; } }
