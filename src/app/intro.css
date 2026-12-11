@@ -2,6 +2,27 @@
 .intro { position: fixed; inset: 0; z-index: 100; color: #fff; overflow: hidden; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: linear-gradient(180deg, #050c18 0%, #0a1a2e 58%, #0c2238 100%); animation: intro-in 1.2s ease both; }
 @keyframes intro-in { from { opacity: 0; } to { opacity: 1; } }
 .intro-canvas { position: absolute; inset: 0; display: block; }
+.intro-live { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.intro-live > * { position: absolute; }
+.speck { bottom: -2vh; border-radius: 50%; background: #8fd9df; opacity: 0.4; animation: speck linear infinite; will-change: transform; }
+@keyframes speck { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, -112vh, 0); } }
+.dawn { border-radius: 50%; background: radial-gradient(circle, rgb(240 165 0 / 55%), rgb(240 165 0 / 0%) 68%); opacity: 0; animation: dawn 3.75s ease-in-out infinite; will-change: opacity; }
+@keyframes dawn { 0%, 55% { opacity: 0; } 84% { opacity: 0.8; } 100% { opacity: 0; } }
+.day { inset: 0; animation: wave 7s linear infinite; will-change: opacity; }
+.day > * { position: absolute; display: block; font-style: normal; }
+@keyframes wave { 0%, 28%, 72%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+.hg { width: 2px; background: linear-gradient(180deg, rgb(143 217 223 / 70%), rgb(111 216 223 / 100%)); border-radius: 1px; }
+.hr { width: 2px; background: linear-gradient(180deg, rgb(111 216 223 / 35%), rgb(111 216 223 / 0%)); }
+.hn { width: 8px; height: 8px; border-radius: 50%; background: #6fd8df; }
+.hl { width: 28px; text-align: center; font-weight: 600; color: #cfe3ee; }
+.walker { left: 0; width: 0; height: 0; animation: cross 15s linear infinite; will-change: transform, opacity; }
+@keyframes cross { 0% { transform: translate3d(var(--x0), 0, 0); opacity: 0; } 6% { opacity: 1; } 94% { opacity: 1; } 100% { transform: translate3d(var(--x1), 0, 0); opacity: 0; } }
+.walker i { position: absolute; display: block; }
+.trail { right: 0; top: -2px; height: 4px; border-radius: 2px; background: linear-gradient(90deg, rgb(111 216 223 / 0%), rgb(111 216 223 / 90%)); }
+.glow { left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; background: radial-gradient(circle, rgb(255 255 255 / 90%), rgb(143 217 223 / 50%) 22%, rgb(143 217 223 / 0%) 70%); }
+.core { left: -5.5px; top: -5.5px; width: 11px; height: 11px; border-radius: 50%; background: #fff; }
+.ring { width: 220px; height: 62px; border: 2px solid rgb(240 165 0 / 70%); border-radius: 50%; opacity: 0; transform: scale(0.1); animation: ring 15s linear infinite; will-change: transform, opacity; }
+@keyframes ring { 0%, 90% { opacity: 0; transform: scale(0.18); } 90.1% { opacity: 0.7; } 100% { opacity: 0; transform: scale(1); } }
 .intro-grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.05; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
 
 .app.app button.intro-replay { position: fixed; right: 16px; bottom: 14px; z-index: 5; font: inherit; cursor: pointer; min-height: 0; box-shadow: none; background: transparent; border: 0; color: #5b6b7b; font-size: 0.82rem; font-weight: 500; text-decoration: underline; padding: 4px 6px; }
@@ -41,4 +62,4 @@
   .intro-point { left: 5vw; right: 5vw; max-width: none; bottom: 14vh; } .intro .intro-point h2 { font-size: 5vw; } .intro .intro-point p { font-size: 3.6vw; }
   .intro-cta { left: 5vw; right: 5vw; bottom: 4vh; align-items: stretch; } .app.app .intro-cta button { font-size: 4.4vw; } .intro-cta span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .intro, .intro-head, .intro-sub, .intro-point, .intro-cta button::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .intro-live *, .intro, .intro-head, .intro-sub, .intro-point, .intro-cta button::after { animation: none !important; } }
