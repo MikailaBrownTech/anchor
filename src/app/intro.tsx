@@ -18,142 +18,178 @@ const POINTS = [
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 
+function sprite(size: number, stops: [number, string][]) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const x = c.getContext('2d');
+  if (x) {
+    const g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    for (const [o, col] of stops) g.addColorStop(o, col);
+    x.fillStyle = g; x.fillRect(0, 0, size, size);
+  }
+  return c;
+}
+
+// The scene is drawn in two parts. Everything that never moves (sky, glows, skyline, water, cliffs, towers, cable) is
+// painted once into a backdrop whenever the window changes size. Each frame then copies the backdrop and draws only
+// the moving parts: the 14 hangers, the people crossing, the arrival glow and the specks. That keeps the loop smooth.
 function Scene() {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
+    const head = sprite(96, [[0, 'rgba(255,255,255,0.95)'], [0.2, 'rgba(143,217,223,0.55)'], [1, 'rgba(143,217,223,0)']]);
+    const dawn = sprite(256, [[0, 'rgba(240,165,0,1)'], [1, 'rgba(240,165,0,0)']]);
+    const trailC = document.createElement('canvas');
+    trailC.width = 256; trailC.height = 4;
+    const tx = trailC.getContext('2d');
+    if (tx) {
+      const g = tx.createLinearGradient(0, 0, 256, 0);
+      g.addColorStop(0, 'rgba(111,216,223,0)'); g.addColorStop(1, 'rgba(111,216,223,0.9)');
+      tx.fillStyle = g; tx.fillRect(0, 0, 256, 4);
+    }
+    const backdrop = document.createElement('canvas');
+    const bx = backdrop.getContext('2d');
+    if (!bx) return;
+
     let W = 0, H = 0, raf = 0;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const resize = () => {
+    let y0 = 0, cl = 0, cr = 0, span = 0, mobile = false;
+    let xs: number[] = [], tops: number[] = [];
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    const build = () => {
       W = window.innerWidth; H = window.innerHeight;
-      canvas.width = W * dpr; canvas.height = H * dpr;
+      canvas.width = backdrop.width = Math.round(W * dpr);
+      canvas.height = backdrop.height = Math.round(H * dpr);
       canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      bx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mobile = W < 700;
+      y0 = H * (mobile ? 0.72 : 0.74);
+      cl = W * (mobile ? 0.1 : 0.26); cr = W - cl; span = cr - cl;
+      const xc = (cl + cr) / 2, hT = H * (mobile ? 0.17 : 0.24), yTop = y0 - hT, yMid = y0 - H * 0.07, half = span / 2;
+      const cable = (x: number) => { const u = (x - xc) / half; return yTop + (yMid - yTop) * (1 - u * u); };
+      xs = Array.from({ length: DAYS }, (_, i) => cl + (span / DAYS) * (i + 0.5));
+      tops = xs.map(cable);
+
+      const c = bx;
+      let g = c.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#050c18'); g.addColorStop(0.58, '#0a1a2e'); g.addColorStop(1, '#0c2238');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      g = c.createRadialGradient(xc, y0, 0, xc, y0, W * 0.55);
+      g.addColorStop(0, 'rgba(11,107,117,0.42)'); g.addColorStop(1, 'rgba(11,107,117,0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+      g = c.createRadialGradient(cr + W * 0.04, y0, 0, cr + W * 0.04, y0, W * 0.28);
+      g.addColorStop(0, 'rgba(240,165,0,0.22)'); g.addColorStop(1, 'rgba(240,165,0,0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+
+      // Skyline: blocks and two stepped towers.
+      c.fillStyle = 'rgba(30,70,105,0.38)';
+      const blocks: [number, number, number][] = [[0.0, 0.03, 0.05], [0.04, 0.025, 0.08], [0.07, 0.03, 0.04], [0.11, 0.02, 0.09],
+        [0.14, 0.03, 0.06], [0.2, 0.025, 0.07], [0.23, 0.03, 0.045], [0.28, 0.02, 0.08], [0.34, 0.03, 0.05], [0.4, 0.025, 0.07],
+        [0.46, 0.02, 0.05], [0.54, 0.03, 0.08], [0.6, 0.025, 0.06], [0.66, 0.03, 0.05], [0.72, 0.02, 0.075], [0.78, 0.03, 0.045],
+        [0.84, 0.025, 0.06], [0.9, 0.03, 0.05]];
+      for (const [fx, fw, fh] of blocks) {
+        const h = H * fh * (mobile ? 1.5 : 2.1);
+        c.fillRect(cl + span * fx * 1.08, y0 - h, span * fw, h);
+      }
+      const tower = (fx: number, n: number) => {
+        const x = cl + span * fx; let y = y0;
+        for (const [w, h] of [[0.05, 0.12], [0.034, 0.12], [0.02, 0.1]].slice(0, n)) {
+          const ww = span * w, hh = H * h * (mobile ? 1.4 : 1.8);
+          c.fillRect(x + (span * 0.05 - ww) / 2, y - hh, ww, hh); y -= hh;
+        }
+        c.fillRect(x + span * 0.025 - 1, y - H * 0.04, 2, H * 0.04);
+      };
+      tower(0.31, 3); tower(0.62, 2);
+
+      // Water lines (still) with a soft ripple shape.
+      c.lineWidth = 1;
+      for (let i = 0; i < 7; i++) {
+        const y = y0 + (H - y0) * (0.12 + i * 0.13);
+        c.strokeStyle = `rgba(143,217,223,${0.11 - i * 0.012})`;
+        c.beginPath();
+        for (let x = cl; x <= cr; x += 16) {
+          const yy = y + Math.sin(x * 0.012 + i) * (2 + i * 0.6);
+          if (x === cl) c.moveTo(x, yy); else c.lineTo(x, yy);
+        }
+        c.stroke();
+      }
+      // Cliffs.
+      c.fillStyle = '#060e1b';
+      c.beginPath(); c.moveTo(0, y0); c.lineTo(cl, y0); c.lineTo(cl + W * 0.012, y0 + H * 0.06); c.lineTo(cl + W * 0.006, H); c.lineTo(0, H); c.fill();
+      c.beginPath(); c.moveTo(W, y0); c.lineTo(cr, y0); c.lineTo(cr - W * 0.012, y0 + H * 0.06); c.lineTo(cr - W * 0.006, H); c.lineTo(W, H); c.fill();
+      c.strokeStyle = 'rgba(111,216,223,0.35)'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(0, y0); c.lineTo(cl, y0); c.moveTo(cr, y0); c.lineTo(W, y0); c.stroke();
+      // Towers and main cable.
+      c.strokeStyle = 'rgba(207,227,238,0.75)'; c.lineWidth = mobile ? 2 : 3;
+      c.beginPath(); c.moveTo(cl, y0); c.lineTo(cl, yTop); c.moveTo(cr, y0); c.lineTo(cr, yTop); c.stroke();
+      c.lineWidth = 1.6; c.strokeStyle = 'rgba(207,227,238,0.6)';
+      c.beginPath(); c.moveTo(cl - W * 0.12, y0); c.lineTo(cl, yTop);
+      for (let x = cl; x <= cr; x += 12) c.lineTo(x, cable(x));
+      c.lineTo(cr, yTop); c.lineTo(cr + W * 0.12, y0); c.stroke();
+      // Deck with a soft glow made from three strokes (no blur filter).
+      c.lineCap = 'round';
+      for (const [w, a] of [[16, 0.07], [8, 0.14], [3, 0.9]] as const) {
+        c.strokeStyle = `rgba(111,216,223,${a})`; c.lineWidth = w;
+        c.beginPath(); c.moveTo(cl, y0); c.lineTo(cr, y0); c.stroke();
+      }
+      // Vignette.
+      g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.45, W / 2, H / 2, Math.max(W, H) * 0.75);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.5)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
     };
-    resize();
-    window.addEventListener('resize', resize);
-    // Slow rising specks, like spray off the lake.
-    const specks = Array.from({ length: 70 }, (_, i) => ({
+    build();
+    window.addEventListener('resize', build);
+
+    const specks = Array.from({ length: 60 }, (_, i) => ({
       x: ((i * 7919) % 1000) / 1000, y: ((i * 104729) % 1000) / 1000,
-      r: 0.6 + ((i * 31) % 10) / 8, s: 0.004 + ((i * 17) % 10) / 2500, a: 0.15 + ((i * 13) % 10) / 22,
+      r: 1 + ((i * 31) % 10) / 6, s: 0.004 + ((i * 17) % 10) / 2500, a: 0.15 + ((i * 13) % 10) / 22,
     }));
-    // A faint skyline behind the bridge: simple blocks and two stepped towers.
-    const blocks: [number, number, number][] = [[0.0, 0.03, 0.05], [0.04, 0.025, 0.08], [0.07, 0.03, 0.04], [0.11, 0.02, 0.09],
-      [0.14, 0.03, 0.06], [0.2, 0.025, 0.07], [0.23, 0.03, 0.045], [0.28, 0.02, 0.08], [0.34, 0.03, 0.05], [0.4, 0.025, 0.07],
-      [0.46, 0.02, 0.05], [0.54, 0.03, 0.08], [0.6, 0.025, 0.06], [0.66, 0.03, 0.05], [0.72, 0.02, 0.075], [0.78, 0.03, 0.045],
-      [0.84, 0.025, 0.06], [0.9, 0.03, 0.05]];
     const start = performance.now();
     const draw = (now: number) => {
       const t = (now - start) / 1000;
-      const mobile = W < 700;
-      const y0 = H * (mobile ? 0.72 : 0.74);
-      const cl = W * (mobile ? 0.1 : 0.26);
-      const cr = W - cl;
-      const span = cr - cl;
-      const xc = (cl + cr) / 2;
-      const hT = H * (mobile ? 0.17 : 0.24);
-      ctx.clearRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(backdrop, 0, 0, W, H);
 
-      // Glows: cool teal over the water, a low amber dawn on the far shore that swells as people arrive.
-      let arrive = 0;
       const comets = [0, 1, 2, 3].map((k) => ((t + k * 3.75) % 15) / 15);
+      let arrive = 0;
       for (const c of comets) arrive = Math.max(arrive, clamp(1 - Math.abs(c - 0.96) * 14));
-      let g = ctx.createRadialGradient(xc, y0, 0, xc, y0, W * 0.55);
-      g.addColorStop(0, 'rgba(11,107,117,0.42)'); g.addColorStop(1, 'rgba(11,107,117,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      g = ctx.createRadialGradient(cr + W * 0.04, y0, 0, cr + W * 0.04, y0, W * (0.28 + arrive * 0.08));
-      g.addColorStop(0, `rgba(240,165,0,${0.22 + arrive * 0.2})`); g.addColorStop(1, 'rgba(240,165,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-      // Skyline.
-      ctx.fillStyle = 'rgba(30,70,105,0.38)';
-      for (const [bx, bw, bh] of blocks) {
-        const x = cl + span * bx * 1.08, w = span * bw, h = H * bh * (mobile ? 1.5 : 2.1);
-        ctx.fillRect(x, y0 - h, w, h);
-      }
-      const tw = (fx: number, steps: number[]) => {
-        let x = cl + span * fx, y = y0;
-        for (const [w, h] of [[0.05, 0.12], [0.034, 0.12], [0.02, 0.1]].slice(0, steps.length)) {
-          const ww = span * w, hh = H * h * (mobile ? 1.4 : 1.8);
-          ctx.fillRect(x + (span * 0.05 - ww) / 2, y - hh, ww, hh); y -= hh;
-        }
-        ctx.fillRect(x + span * 0.025 - 1, y - H * 0.04, 2, H * 0.04);
-      };
-      tw(0.31, [1, 1, 1]); tw(0.62, [1, 1]);
-
-      // Water: slow lines and a faint reflection of the bridge.
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 7; i++) {
-        const y = y0 + (H - y0) * (0.12 + i * 0.13);
-        ctx.strokeStyle = `rgba(143,217,223,${0.11 - i * 0.012})`;
-        ctx.beginPath();
-        for (let x = cl; x <= cr; x += 14) {
-          const yy = y + Math.sin(x * 0.012 + t * (0.6 + i * 0.08) + i) * (2 + i * 0.6);
-          if (x === cl) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
-        }
-        ctx.stroke();
+      if (arrive > 0.01) {
+        ctx.globalAlpha = arrive * 0.5;
+        const r = W * 0.34;
+        ctx.drawImage(dawn, cr + W * 0.04 - r, y0 - r, r * 2, r * 2);
+        ctx.globalAlpha = 1;
       }
 
-      // Cliffs.
-      ctx.fillStyle = '#060e1b';
-      ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(cl, y0); ctx.lineTo(cl + W * 0.012, y0 + H * 0.06); ctx.lineTo(cl + W * 0.006, H); ctx.lineTo(0, H); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(W, y0); ctx.lineTo(cr, y0); ctx.lineTo(cr - W * 0.012, y0 + H * 0.06); ctx.lineTo(cr - W * 0.006, H); ctx.lineTo(W, H); ctx.fill();
-      ctx.strokeStyle = 'rgba(111,216,223,0.35)'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(cl, y0); ctx.moveTo(cr, y0); ctx.lineTo(W, y0); ctx.stroke();
-
-      // Towers, main cable and the 14 hangers.
-      const yTop = y0 - hT, yMid = y0 - H * 0.07, half = span / 2;
-      const cable = (x: number) => { const u = (x - xc) / half; return yTop + (yMid - yTop) * (1 - u * u); };
-      ctx.strokeStyle = 'rgba(207,227,238,0.75)'; ctx.lineWidth = mobile ? 2 : 3;
-      ctx.beginPath(); ctx.moveTo(cl, y0); ctx.lineTo(cl, yTop); ctx.moveTo(cr, y0); ctx.lineTo(cr, yTop); ctx.stroke();
-      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(207,227,238,0.6)';
-      ctx.beginPath(); ctx.moveTo(cl - W * 0.12, y0); ctx.lineTo(cl, yTop);
-      for (let x = cl; x <= cr; x += 8) ctx.lineTo(x, cable(x));
-      ctx.lineTo(cr, yTop); ctx.lineTo(cr + W * 0.12, y0); ctx.stroke();
+      // Hangers: one for each of the first 14 days. A wave of light runs left to right.
       const phase = ((t % 7) / 7) * 1.4 - 0.2;
-      ctx.textAlign = 'center';
+      const fs = Math.max(11, W * 0.0085);
+      ctx.textAlign = 'center'; ctx.font = `600 ${fs}px ui-sans-serif, system-ui, sans-serif`; ctx.lineCap = 'butt';
       for (let i = 0; i < DAYS; i++) {
-        const x = cl + (span / DAYS) * (i + 0.5);
+        const x = xs[i], top = tops[i];
         const b = clamp(1 - Math.abs(phase - i / (DAYS - 1)) * 4.5);
-        const top = cable(x);
-        const grad = ctx.createLinearGradient(0, top, 0, y0);
-        grad.addColorStop(0, `rgba(143,217,223,${0.18 + b * 0.5})`); grad.addColorStop(1, `rgba(111,216,223,${0.3 + b * 0.7})`);
-        ctx.strokeStyle = grad; ctx.lineWidth = 1.5 + b * 1.5;
-        ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, y0); ctx.stroke();
-        // reflection
-        ctx.strokeStyle = `rgba(111,216,223,${0.05 + b * 0.18})`; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y0 + (y0 - top) * 0.35); ctx.stroke();
+        ctx.strokeStyle = `rgba(111,216,223,${0.22 + b * 0.75})`; ctx.lineWidth = 1.5 + b * 1.5;
+        ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, y0);
+        ctx.moveTo(x, y0); ctx.lineTo(x, y0 + (y0 - top) * 0.35); ctx.stroke();
         ctx.fillStyle = `rgba(111,216,223,${0.5 + b * 0.5})`;
         ctx.beginPath(); ctx.arc(x, y0, 3 + b * 3, 0, 6.3); ctx.fill();
-        if (!mobile) {
-          ctx.font = `600 ${Math.max(11, W * 0.0085)}px ui-sans-serif, system-ui, sans-serif`;
-          ctx.fillStyle = `rgba(207,227,238,${0.35 + b * 0.55})`;
-          ctx.fillText(String(i + 1), x, y0 + 26);
-        }
+        if (!mobile) { ctx.fillStyle = `rgba(207,227,238,${0.35 + b * 0.55})`; ctx.fillText(String(i + 1), x, y0 + 26); }
       }
-      // Deck.
-      ctx.strokeStyle = 'rgba(111,216,223,0.9)'; ctx.lineWidth = 3;
-      ctx.shadowColor = 'rgba(111,216,223,0.7)'; ctx.shadowBlur = 14;
-      ctx.beginPath(); ctx.moveTo(cl, y0); ctx.lineTo(cr, y0); ctx.stroke();
-      ctx.shadowBlur = 0;
 
-      // People crossing: a glowing head with a fading trail.
+      // People crossing, each with a trail and a soft head.
+      const trail = W * 0.11;
       for (const c of comets) {
         const x = cl - W * 0.2 + (span + W * 0.4) * c;
         const a = clamp(Math.min(c / 0.06, (1 - c) / 0.06));
         const y = y0 - 12 - Math.abs(Math.sin(c * 95)) * 4;
-        const trail = W * 0.11;
-        const tg = ctx.createLinearGradient(x - trail, 0, x, 0);
-        tg.addColorStop(0, 'rgba(111,216,223,0)'); tg.addColorStop(1, `rgba(111,216,223,${0.85 * a})`);
-        ctx.strokeStyle = tg; ctx.lineWidth = 4; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(x - trail, y0 - 12); ctx.lineTo(x, y0 - 12); ctx.stroke();
-        const hg = ctx.createRadialGradient(x, y, 0, x, y, 30);
-        hg.addColorStop(0, `rgba(255,255,255,${0.9 * a})`); hg.addColorStop(0.25, `rgba(143,217,223,${0.5 * a})`); hg.addColorStop(1, 'rgba(143,217,223,0)');
-        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(x, y, 30, 0, 6.3); ctx.fill();
-        ctx.fillStyle = `rgba(255,255,255,${a})`; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.3); ctx.fill();
+        ctx.globalAlpha = a;
+        ctx.drawImage(trailC, x - trail, y0 - 14, trail, 4);
+        ctx.drawImage(head, x - 30, y - 30, 60, 60);
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.3); ctx.fill();
+        ctx.globalAlpha = 1;
         if (c > 0.9 && c < 1) {
           const k = (c - 0.9) / 0.1;
           ctx.strokeStyle = `rgba(240,165,0,${0.7 * (1 - k)})`; ctx.lineWidth = 2;
@@ -161,16 +197,18 @@ function Scene() {
         }
       }
 
-      // Specks.
-      for (const s of specks) {
-        const yy = ((s.y - t * s.s * 3) % 1 + 1) % 1;
-        ctx.fillStyle = `rgba(143,217,223,${s.a})`;
-        ctx.beginPath(); ctx.arc(s.x * W, yy * H, s.r, 0, 6.3); ctx.fill();
+      // Specks drifting up.
+      ctx.fillStyle = '#8fd9df';
+      for (const sp of specks) {
+        const yy = (((sp.y - t * sp.s * 3) % 1) + 1) % 1;
+        ctx.globalAlpha = sp.a;
+        ctx.fillRect(sp.x * W, yy * H, sp.r * 1.6, sp.r * 1.6);
       }
+      ctx.globalAlpha = 1;
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', build); };
   }, []);
   return <canvas ref={ref} className="intro-canvas" aria-hidden />;
 }
