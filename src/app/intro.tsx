@@ -181,12 +181,12 @@ function Scene() {
 
       // People crossing, each with a trail and a soft head.
       const trail = W * 0.11;
-      for (const c of comets) {
+      for (const [k, c] of comets.entries()) {
         const x = cl - W * 0.2 + (span + W * 0.4) * c;
         const a = clamp(Math.min(c / 0.06, (1 - c) / 0.06));
-        const y = y0 - 12 - Math.abs(Math.sin(c * 95)) * 4;
+        const y = y0 - 12 - Math.sin(t * 2 + k * 1.7) * 1.5;
         ctx.globalAlpha = a;
-        ctx.drawImage(trailC, x - trail, y0 - 14, trail, 4);
+        ctx.drawImage(trailC, x - trail, y - 2, trail, 4);
         ctx.drawImage(head, x - 30, y - 30, 60, 60);
         ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.3); ctx.fill();
         ctx.globalAlpha = 1;
