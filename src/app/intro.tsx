@@ -85,7 +85,7 @@ function PhoneArt() {
       <text x="278" y="191" textAnchor="middle" fill="#0c1e33" fontSize="20" fontWeight="800">2</text>
       <rect x="100" y="222" width="204" height="64" rx="16" fill="#fff" />
       <text x="114" y="250" fill="#0c1e33" fontSize="14" fontWeight="600">Thanks for telling me.</text>
-      <text x="114" y="270" fill="#0c1e33" fontSize="14" fontWeight="600">A person will call you today.</text>
+      <text x="114" y="270" fill="#0c1e33" fontSize="13" fontWeight="600">A person will call you today.</text>
     </svg>
   );
 }
