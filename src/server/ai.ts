@@ -9,6 +9,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { and, eq, gte, like } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { localDateKey } from '@/lib/time';
+import { isDemo } from './common';
 import type { Ctx } from './ctx';
 import { isCloseReason } from './close-case';
 import { patternData } from './patterns';
@@ -72,8 +73,18 @@ export function scrub(text: string, names: string[] = [], max = 600): string {
   return out.slice(0, max);
 }
 
+export const DEMO_AI_PER_DAY = 5; // for the public demo account, shared by everyone using it
+
 /** A cap on how often one person can use it, counted from the audit log. */
 async function checkLimit(ctx: Ctx, staff: Staff) {
+  if (isDemo(staff)) {
+    // Recorded before the AI is asked, so failed tries and many clicks at once still count.
+    await audit(ctx, staff, 'demo.ai');
+    const used = await ctx.db.select({ id: s.auditLog.id }).from(s.auditLog)
+      .where(and(eq(s.auditLog.staffId, staff.id), eq(s.auditLog.action, 'demo.ai'), gte(s.auditLog.at, new Date(ctx.now().getTime() - DAY))));
+    if (used.length > DEMO_AI_PER_DAY) throw new UserError('The demo account has used its AI requests for today.');
+    return;
+  }
   const since = new Date(ctx.now().getTime() - 3_600_000);
   const rows = await ctx.db.select({ id: s.auditLog.id }).from(s.auditLog)
     .where(and(eq(s.auditLog.staffId, staff.id), like(s.auditLog.action, 'ai.%'), gte(s.auditLog.at, since)));

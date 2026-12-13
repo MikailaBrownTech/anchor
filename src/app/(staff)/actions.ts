@@ -7,7 +7,8 @@ import { redirect } from 'next/navigation';
 import { COOKIE_SECURITY } from '@/lib/supabase/env';
 import { VIEW_COOKIE } from '@/server/authz';
 import type { Ctx } from '@/server/ctx';
-import { getCtx } from '@/server/runtime';
+import { noDemo } from '@/server/common';
+import { ctxFor } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { reachOut } from '@/server/at-risk';
 import { closeCase, reopenCase } from '@/server/close-case';
@@ -39,7 +40,7 @@ async function act(back: string, done: string, op: (ctx: Ctx, staff: Staff) => P
   let problem: string | null = null;
   try {
     // An operation may return its own sentence about what happened.
-    const said = await op(getCtx(), staff);
+    const said = await op(ctxFor(staff), staff);
     if (typeof said === 'string') done = said;
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
@@ -117,6 +118,7 @@ export async function reachOutTo(f: FormData) {
 
 export async function setEmailAlertsAction(f: FormData) {
   await act('/caseload', 'Saved.', async (ctx, staff) => {
+    noDemo(staff);
     const on = str(f, 'on') === 'yes';
     await setEmailAlerts(ctx, staff, on);
     return on ? 'Email alerts are on.' : 'Email alerts are off.';
@@ -154,31 +156,44 @@ export async function setCaseManager(f: FormData) {
 }
 
 export async function addProvider(f: FormData) {
-  await act('/providers', 'Provider saved.', (ctx, staff) =>
-    saveProvider(ctx, staff, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') }));
+  await act('/providers', 'Provider saved.', (ctx, staff) => {
+    noDemo(staff);
+    return saveProvider(ctx, staff, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') });
+  });
 }
 
 export async function addBulletin(f: FormData) {
-  await act('/resources', 'Posted. People can see it now.', (ctx, staff) => addBulletinItem(ctx, staff, {
-    title: str(f, 'title'), category: str(f, 'category'), area: str(f, 'area'), details: str(f, 'details'), place: str(f, 'place'),
-    hours: str(f, 'hours'), phone: str(f, 'phone'), url: str(f, 'url'), expiresOn: str(f, 'expiresOn'),
-  }));
+  await act('/resources', 'Posted. People can see it now.', (ctx, staff) => {
+    noDemo(staff);
+    return addBulletinItem(ctx, staff, {
+      title: str(f, 'title'), category: str(f, 'category'), area: str(f, 'area'), details: str(f, 'details'), place: str(f, 'place'),
+      hours: str(f, 'hours'), phone: str(f, 'phone'), url: str(f, 'url'), expiresOn: str(f, 'expiresOn'),
+    });
+  });
 }
 
 export async function removeBulletin(f: FormData) {
   const postId = id(f, 'postId');
-  await act('/resources', 'Post taken down.', (ctx, staff) => removeBulletinItem(ctx, staff, postId));
+  await act('/resources', 'Post taken down.', (ctx, staff) => {
+    noDemo(staff);
+    return removeBulletinItem(ctx, staff, postId);
+  });
 }
 
 export async function editProvider(f: FormData) {
   const providerId = id(f, 'providerId');
-  await act('/providers', 'Provider updated.', (ctx, staff) =>
-    updateProvider(ctx, staff, providerId, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') }));
+  await act('/providers', 'Provider updated.', (ctx, staff) => {
+    noDemo(staff);
+    return updateProvider(ctx, staff, providerId, { name: str(f, 'name'), type: str(f, 'type'), place: str(f, 'place'), phone: str(f, 'phone') });
+  });
 }
 
 export async function deleteProvider(f: FormData) {
   const providerId = id(f, 'providerId');
-  await act('/providers', 'Provider removed.', (ctx, staff) => removeProvider(ctx, staff, providerId));
+  await act('/providers', 'Provider removed.', (ctx, staff) => {
+    noDemo(staff);
+    return removeProvider(ctx, staff, providerId);
+  });
 }
 
 export async function changeVisit(f: FormData) {
@@ -198,6 +213,7 @@ export async function changePerson(f: FormData) {
   const type = str(f, 'type');
   await act(personPage(f, personId), 'Saved.', (ctx, staff) => {
     let change: PersonChange;
+    if (type === 'email' || type === 'invite') noDemo(staff);
     if (type === 'details') {
       change = {
         type, name: str(f, 'name'), notes: str(f, 'notes'), backupContact: str(f, 'backupContact'), releasedOn: str(f, 'releasedOn'),
@@ -213,27 +229,36 @@ export async function changePerson(f: FormData) {
 
 export async function requestDeletion(f: FormData) {
   const personId = id(f, 'personId');
-  await act(personPage(f, personId), 'Request recorded. Texts have stopped and upcoming visits are cancelled.', (ctx, staff) => recordDeletionRequest(ctx, staff, personId));
+  await act(personPage(f, personId), 'Request recorded. Texts have stopped and upcoming visits are cancelled.', (ctx, staff) => {
+    noDemo(staff);
+    return recordDeletionRequest(ctx, staff, personId);
+  });
 }
 
 export async function removeData(f: FormData) {
   const personId = id(f, 'personId');
   const back = str(f, 'from') === 'privacy' ? '/privacy' : personPage(f, personId);
   await act(back, 'Personal data removed.', async (ctx, staff) => {
+    noDemo(staff);
     if (!on(f, 'sure')) throw new UserError('Tick the box to confirm. Removal cannot be undone.');
     await removePersonData(ctx, staff, personId);
   });
 }
 
 export async function saveTemplate(f: FormData) {
-  await act(templatePage(str(f, 'key')), 'Draft saved. It is not used until a program manager approves it.', (ctx, staff) =>
-    saveDraft(ctx, staff, str(f, 'key'), str(f, 'body')));
+  await act(templatePage(str(f, 'key')), 'Draft saved. It is not used until a program manager approves it.', (ctx, staff) => {
+    noDemo(staff);
+    return saveDraft(ctx, staff, str(f, 'key'), str(f, 'body'));
+  });
 }
 
 export async function approveWording(f: FormData) {
   const key = str(f, 'key');
   const draft = f.get('templateId') ? id(f, 'templateId') : null;
-  await act(templatePage(key), 'Approved.', (ctx, staff) => (draft ? approveTemplate(ctx, staff, draft) : approveBuiltIn(ctx, staff, key)));
+  await act(templatePage(key), 'Approved.', (ctx, staff) => {
+    noDemo(staff);
+    return draft ? approveTemplate(ctx, staff, draft) : approveBuiltIn(ctx, staff, key);
+  });
 }
 
 export type AddPersonState = { error?: string; values?: Record<string, string> };
@@ -243,7 +268,8 @@ export async function addPerson(_prev: AddPersonState, f: FormData): Promise<Add
   const staff = await requireStaff();
   let personId: number;
   try {
-    const person = await staffOps.addPerson(getCtx(), staff, {
+    if (str(f, 'email').trim()) noDemo(staff);
+    const person = await staffOps.addPerson(ctxFor(staff), staff, {
       name: str(f, 'name'),
       phone: str(f, 'phone'),
       noPhone: on(f, 'noPhone'),

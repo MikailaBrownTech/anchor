@@ -8,7 +8,7 @@ import {
 } from '@/server/ai';
 import { addNote } from '@/server/notes';
 import { applyNextStep, sendApprovedReply } from '@/server/replies';
-import { getCtx } from '@/server/runtime';
+import { ctxFor } from '@/server/runtime';
 import { requireStaff } from '@/server/session';
 import { claimAlert, UserError } from '@/server/staff';
 
@@ -21,10 +21,10 @@ export type AiResult = {
   reply?: { key: string; label: string; sample: string; reason: string };
 };
 
-async function run(work: (ctx: ReturnType<typeof getCtx>, staff: Awaited<ReturnType<typeof requireStaff>>) => Promise<AiResult>): Promise<AiResult> {
+async function run(work: (ctx: ReturnType<typeof ctxFor>, staff: Awaited<ReturnType<typeof requireStaff>>) => Promise<AiResult>): Promise<AiResult> {
   const staff = await requireStaff();
   try {
-    return await work(getCtx(), staff);
+    return await work(ctxFor(staff), staff);
   } catch (e) {
     if (e instanceof UserError) return { error: e.message };
     console.error('[anchor] AI action failed:', (e as Error).message);

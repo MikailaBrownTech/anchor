@@ -2,6 +2,7 @@ import { db } from '@/db/client';
 import { mockEmail } from '@/lib/email/mock';
 import { resendProvider } from '@/lib/email/resend';
 import { mockProvider } from '@/lib/sms/mock';
+import { isDemo } from './common';
 import type { Ctx } from './ctx';
 
 /** True when an email service key is set, so emails really go out. */
@@ -17,6 +18,12 @@ export function baseUrl(): string {
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL;
   if (vercel) return `https://${vercel}`;
   return 'http://localhost:3000';
+}
+
+/** The context for something a signed-in person did. Nothing the public demo account does sends real email. */
+export function ctxFor(staff: { email: string }): Ctx {
+  const ctx = getCtx();
+  return isDemo(staff) ? { ...ctx, email: mockEmail() } : ctx;
 }
 
 /** Production context built from environment settings. */

@@ -2,12 +2,14 @@
 // as acting: the alert stays "open" until a person says they are on it, and still escalates if nobody does.
 import { and, eq, isNotNull, isNull, ne, notInArray } from 'drizzle-orm';
 import * as s from '@/db/schema';
+import { DEMO_EMAIL } from './common';
 import type { Ctx } from './ctx';
 
 /** Case managers who can sign in. With none (a small team or a demo), program managers who can sign in take the work instead. */
 async function signedInTeam(ctx: Ctx, orgId: number) {
+  // Never the public demo account: nobody real is watching it.
   const pick = (role: 'case_manager' | 'program_manager') => ctx.db.select({ id: s.staff.id }).from(s.staff)
-    .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, role), isNotNull(s.staff.authUserId)));
+    .where(and(eq(s.staff.orgId, orgId), eq(s.staff.role, role), isNotNull(s.staff.authUserId), ne(s.staff.email, DEMO_EMAIL)));
   const cms = await pick('case_manager');
   return cms.length ? cms : pick('program_manager');
 }
