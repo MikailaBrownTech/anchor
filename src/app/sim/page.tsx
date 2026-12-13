@@ -1,4 +1,5 @@
 import { simEnabled } from '@/lib/sim';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { db } from '@/db/client';
@@ -34,7 +35,10 @@ export default async function Simulator({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <h1>Phone simulator</h1>
+      <div className="simtop">
+        <h1>Phone simulator</h1>
+        <Link className="simbtn dark" href="/caseload">← Back to dashboard</Link>
+      </div>
       <p className="lede">
         Demo only. Pretend to be a person texting. Numbers ending in 0000 simulate a failed delivery.
         Organization numbers: {orgs.map((o) => o.smsNumber).join(', ')}
