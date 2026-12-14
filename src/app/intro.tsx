@@ -11,8 +11,8 @@ const POINT_MS = 7000;
 const POINTS = [
   { title: 'Texts that go out on their own', body: 'Reminders and check-ins reach every enrollee. No calls to make by hand.' },
   { title: 'Assigned by availability', body: 'Each person is matched to the case worker with the most room.' },
-  { title: 'AI suggests the provider', body: 'It matches the services a person needs to open slots. A person reviews every match.' },
-  { title: 'A resource board in every text', body: 'Food, buses, free Wi-Fi and the crisis line, kept current by the program.' },
+  { title: 'AI suggests the provider', body: 'It suggests providers that may fit. A person always makes the call.' },
+  { title: 'A resource board, one text away', body: 'Food, shelter and crisis help, kept current by the program.' },
   { title: 'Staff see who needs a person first', body: 'A priority list puts the “I need help now” replies at the top.' },
 ];
 
