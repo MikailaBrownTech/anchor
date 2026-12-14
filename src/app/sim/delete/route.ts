@@ -1,5 +1,5 @@
 import { simEnabled } from '@/lib/sim';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, or } from 'drizzle-orm';
 import { db } from '@/db/client';
 import * as s from '@/db/schema';
 import { normPhone } from '@/lib/phone';
@@ -28,7 +28,8 @@ export async function POST(req: Request) {
         await tx.delete(s.consents).where(inArray(s.consents.personId, ids));
         await tx.delete(s.appointments).where(inArray(s.appointments.personId, ids));
       }
-      await tx.delete(s.messages).where(eq(s.messages.phone, digits));
+      // Also their emails and any texts from an earlier number, which would otherwise block the delete.
+      await tx.delete(s.messages).where(ids.length ? or(eq(s.messages.phone, digits), inArray(s.messages.personId, ids)) : eq(s.messages.phone, digits));
       if (ids.length) await tx.delete(s.people).where(inArray(s.people.id, ids));
     });
     await unsuppress(getCtx(), digits); // also forget a "wrong number" report, for retesting

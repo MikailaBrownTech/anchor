@@ -49,9 +49,9 @@ function GapArt() {
       <circle cx="104" cy="196" r="14" fill="#fff" />
       <circle cx="104" cy="196" r="28" fill="none" stroke={AQUA} strokeWidth="3" opacity="0.5" />
       <path d="M170 150q30-34 60 0" fill="none" stroke={SOFT} strokeWidth="3" strokeDasharray="6 8" />
-      <text x="66" y="300" fill={SOFT} fontSize="22" fontWeight="600">Released</text>
-      <text x="268" y="300" fill="#ffd479" fontSize="22" fontWeight="600">Programs</text>
-      <text x="268" y="328" fill="#ffd479" fontSize="22" fontWeight="600">at capacity</text>
+      <text x="70" y="316" textAnchor="middle" fill={SOFT} fontSize="22" fontWeight="600">Released</text>
+      <text x="332" y="302" textAnchor="middle" fill="#ffd479" fontSize="22" fontWeight="600">Programs</text>
+      <text x="332" y="330" textAnchor="middle" fill="#ffd479" fontSize="22" fontWeight="600">at capacity</text>
     </svg>
   );
 }

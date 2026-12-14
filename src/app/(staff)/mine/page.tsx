@@ -23,7 +23,7 @@ export default async function MyCaseloadPage({ searchParams }: { searchParams: P
     <>
       <Message {...await searchParams} />
       <PageHead icon={UserRound} title={`My caseload`} sub={`Alerts assigned to ${staff.name.split(' ')[0]}`} />
-      <Panel icon={Bell} title={`My alerts (${mine.length})`}>
+      <Panel id="my-alerts" icon={Bell} title={`My alerts (${mine.length})`}>
         <AlertTable alerts={mine} staff={staff} now={ctx.now()} empty="Nothing is assigned to you. New alerts go to the case manager with the fewest open." />
       </Panel>
       <Panel icon={Users} title={`My people (${assigned.length})`}>
