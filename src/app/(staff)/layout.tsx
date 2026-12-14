@@ -1,11 +1,13 @@
 import { and, count, eq, ne } from 'drizzle-orm';
-import { Anchor, Building2, LogOut } from 'lucide-react';
+import { Anchor, Building2, LogOut, Smartphone } from 'lucide-react';
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { signOut } from '../(auth)/actions';
 import * as s from '@/db/schema';
 import { getCtx } from '@/server/runtime';
 import { authState, requireStaff } from '@/server/session';
 import { canManage } from '@/server/staff';
+import { simEnabled } from '@/lib/sim';
 import { withTimeout } from '@/lib/timeout';
 import { setView } from './actions';
 import { SideNav } from './side-nav';
@@ -39,6 +41,7 @@ export default async function StaffLayout({ children }: { children: ReactNode })
               <button name="view" value="admin" aria-pressed={!staffView}>Admin view</button>
             </form>
           )}
+          {simEnabled() && <Link className="btn alt small" href="/sim"><Smartphone aria-hidden size={16} /> Phone simulator</Link>}
           <TourButton />
           <span className="who">
             <Avatar name={staff.name} />
