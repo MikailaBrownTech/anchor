@@ -27,8 +27,8 @@ export const TOUR_PAGES: TourPage[] = [
     match: (p) => p === '/mine',
     steps: [
       { title: 'My caseload', body: 'Only your own work: the alerts assigned to you and the people you are responsible for.' },
-      { target: section(1), title: 'My alerts', body: 'Alerts that belong to you. If it is empty, new alerts are given to the case manager with the fewest people and open alerts.' },
-      { target: section(2), title: 'My people', body: 'Everyone you are assigned to, with any open alerts and their next visit. A program manager can change who a person is assigned to.' },
+      { target: section(1), title: 'My people', body: 'Everyone you are assigned to, with any open alerts and their next visit. A program manager can change who a person is assigned to.' },
+      { target: section(2), title: 'My alerts', body: 'Alerts that belong to you. If it is empty, new alerts are given to the case manager with the fewest people and open alerts.' },
     ],
   },
   {

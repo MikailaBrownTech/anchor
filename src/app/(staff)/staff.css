@@ -252,10 +252,6 @@
   .app .content { padding: 18px 16px 40px; }
   .app .cols.three, .app .cols.alertview, .app .cols.split, .app .cols.two { grid-template-columns: minmax(0, 1fr); }
   .app .list.tall { max-height: 320px; }
-  /* My caseload on a phone: the people come first, the alerts after them. */
-  .app .content:has(> #my-alerts) { display: flex; flex-direction: column; }
-  .app .content:has(> #my-alerts) > * { min-width: 0; }
-  .app .content > #my-alerts { order: 1; }
   .app.auth { display: flex; flex-direction: column; }
   .app .auth-brand { padding: 22px 20px; }
   .app .auth-brand .brand { font-size: 1.6rem; margin: 0; }
