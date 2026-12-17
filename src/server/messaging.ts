@@ -1,5 +1,5 @@
 // Sprint 1: two-way text flow (US-1..4, FR-1, 3, 4, 5, 8, 12, 34, 35, 37, 38, 39).
-import { and, asc, desc, eq, gt, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, ne, sql } from 'drizzle-orm';
 import * as s from '@/db/schema';
 import { normPhone } from '@/lib/phone';
 import { fmtTime, fmtWhen, whenWithin } from '@/lib/time';
@@ -160,6 +160,11 @@ export async function sendText(ctx: Ctx, person: Person, kind: string, message: 
   }
   // Until the shared-phone question is answered, hold anything that links to the plan.
   if (isSetup(fresh.chatState) && (kind === 'appointment' || kind === 'notice')) return null;
+  // Daily cap per number, so a loop or a pumped number cannot run up carrier charges. Staff "force" sends skip it.
+  if (!opts.force && (await countSince(ctx, fresh.phone, 'out', 86_400_000)) >= OUTBOUND_PER_DAY) {
+    await createAlert(ctx, fresh, 'undelivered', 'Texts to this number are paused for today (daily limit). Call or use the printed plan.');
+    return null;
+  }
   const body = typeof message === 'string' ? message : await renderFor(ctx, fresh.orgId, message);
   const res = await ctx.sms.send(fresh.phone, body);
   await logMessage(ctx, fresh.id, fresh.phone, 'out', kind, body, res.status);
@@ -435,6 +440,17 @@ const normWord = (b: string) => b.toUpperCase().replace(/[^A-Z0-9 ]/g, '').repla
 
 const START_WINDOW_MS = 10 * 60_000;
 
+/** Flood limits. A real person never gets near these; a script or a pumped number does. */
+export const INBOUND_PER_HOUR = 30;
+export const OUTBOUND_PER_DAY = 25;
+
+async function countSince(ctx: Ctx, phone: string, direction: 'in' | 'out', ms: number) {
+  const [row] = await ctx.db.select({ n: sql<number>`count(*)::int` }).from(s.messages).where(and(
+    eq(s.messages.phone, phone), eq(s.messages.direction, direction),
+    gt(s.messages.at, new Date(ctx.now().getTime() - ms))));
+  return row?.n ?? 0;
+}
+
 /** True if we already answered this person's enrollment or booking in the last 10 minutes. */
 async function answeredStartRecently(ctx: Ctx, personId: number) {
   const [row] = await ctx.db.select({ id: s.messages.id }).from(s.messages).where(and(
@@ -508,6 +524,10 @@ export async function handleInbound(ctx: Ctx, fromRaw: unknown, toRaw: unknown, 
 
   // Checked before anything is logged: the point is to stop and remove, not to keep more.
   if (WRONG_NUMBER.test(word)) return reportWrongNumber(ctx, phone);
+
+  // Flood guard: past the hourly limit a number is ignored, and nothing more is stored for it.
+  // STOP is always honored, so nobody can be kept subscribed by a flood.
+  if (!STOP_WORDS.has(word) && (await countSince(ctx, phone, 'in', 3_600_000)) >= INBOUND_PER_HOUR) return;
 
   const [org] = to ? await ctx.db.select().from(s.orgs).where(eq(s.orgs.smsNumber, to)) : [];
   let person: Person | undefined;
